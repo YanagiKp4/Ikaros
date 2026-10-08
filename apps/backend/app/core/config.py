@@ -42,6 +42,45 @@ def _positive_int(name: str, default: str) -> int:
     return value
 
 
+def _nonnegative_int(name: str, default: str) -> int:
+    raw_value = os.getenv(name, default)
+    try:
+        value = int(raw_value)
+    except ValueError as error:
+        raise RuntimeError(
+            f"{name} must be a non-negative integer"
+        ) from error
+
+    if value < 0:
+        raise RuntimeError(f"{name} must be a non-negative integer")
+
+    return value
+
+
+def _bounded_float(name: str, default: str, minimum: float, maximum: float):
+    raw_value = os.getenv(name, default)
+    try:
+        value = float(raw_value)
+    except ValueError as error:
+        raise RuntimeError(f"{name} must be between 0 and 1") from error
+
+    if not math.isfinite(value) or value < minimum or value > maximum:
+        raise RuntimeError(f"{name} must be between 0 and 1")
+
+    return value
+
+
+def _validate_retry_delay_bounds(
+    base_delay_seconds: int,
+    max_delay_seconds: int,
+):
+    if max_delay_seconds < base_delay_seconds:
+        raise RuntimeError(
+            "REMINDER_RETRY_MAX_DELAY_SECONDS must be greater than or "
+            "equal to REMINDER_RETRY_BASE_DELAY_SECONDS"
+        )
+
+
 SUPABASE_URL = _require_env("SUPABASE_URL")
 SUPABASE_PUBLIC_KEY = _require_env("SUPABASE_PUBLIC_KEY")
 SUPABASE_WORKER_KEY = os.getenv("SUPABASE_WORKER_KEY")
@@ -53,4 +92,26 @@ REMINDER_WORKER_INTERVAL_SECONDS = _positive_float(
 REMINDER_WORKER_BATCH_SIZE = _positive_int(
     "REMINDER_WORKER_BATCH_SIZE",
     "10"
+)
+REMINDER_MAX_RETRIES = _nonnegative_int(
+    "REMINDER_MAX_RETRIES",
+    "3"
+)
+REMINDER_RETRY_BASE_DELAY_SECONDS = _positive_int(
+    "REMINDER_RETRY_BASE_DELAY_SECONDS",
+    "30"
+)
+REMINDER_RETRY_MAX_DELAY_SECONDS = _positive_int(
+    "REMINDER_RETRY_MAX_DELAY_SECONDS",
+    "300"
+)
+_validate_retry_delay_bounds(
+    REMINDER_RETRY_BASE_DELAY_SECONDS,
+    REMINDER_RETRY_MAX_DELAY_SECONDS,
+)
+REMINDER_RETRY_JITTER_RATIO = _bounded_float(
+    "REMINDER_RETRY_JITTER_RATIO",
+    "0.20",
+    0,
+    1,
 )

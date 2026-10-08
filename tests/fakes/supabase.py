@@ -43,6 +43,7 @@ class FakeSupabaseClient:
         self.auth = FakeAuth()
         self.postgrest = FakePostgrest()
         self._next_id = 1
+        self.execute_errors = []
 
     def table(self, table_name):
         return FakeQuery(self, table_name)
@@ -104,6 +105,11 @@ class FakeQuery:
         return self
 
     def execute(self):
+        if self.client.execute_errors:
+            error = self.client.execute_errors.pop(0)
+            if error is not None:
+                raise error
+
         rows = self.client.tables.setdefault(self.table_name, [])
 
         if self.operation == "insert":
@@ -165,10 +171,15 @@ class FakeQuery:
                 return False
             if operator == "lte" and self._compare(row_value, value) > 0:
                 return False
+            if operator == "lte" and row_value is None:
+                return False
         return True
 
     @staticmethod
     def _compare(left, right):
+        if left is None:
+            return -1
+
         if isinstance(left, str) and isinstance(right, str):
             try:
                 left = datetime.fromisoformat(left)

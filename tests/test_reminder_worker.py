@@ -4,7 +4,17 @@ from unittest.mock import Mock
 import pytest
 
 from apps.backend.app.workers import reminder_processor, reminder_worker
-from apps.backend.app.workers.reminder_processor import ReminderProcessor
+from apps.backend.app.workers.reminder_processor import (
+    DeliveryFailureClass,
+    DeliveryOutcome,
+    DeliveryResult,
+    PermanentDeliveryError,
+    ReminderProcessor,
+    RetryableDeliveryError,
+    SimulatedDelivery,
+    UnknownDeliveryResultError,
+    calculate_retry_delay,
+)
 
 
 NOW = datetime(2026, 10, 1, 21, 0, tzinfo=timezone.utc)
@@ -99,11 +109,283 @@ def test_successful_processing_transitions_to_sent(fake_supabase_client):
     ]
     assert [operation["payload"] for operation in update_operations] == [
         {"status": "processing"},
+        {
+            "delivery_outcome": "confirmed",
+            "delivery_result_at": update_operations[1]["payload"][
+                "delivery_result_at"
+            ],
+        },
         {"status": "sent"},
     ]
 
 
-def test_processing_error_transitions_to_failed(
+def test_successful_delivery_is_required_before_sent(fake_supabase_client):
+    fake_supabase_client.seed(
+        "reminders",
+        [reminder_row(REMINDER_A_ID, "2026-10-01T19:00:00+00:00")],
+    )
+    delivery = Mock()
+    delivery.deliver.return_value = True
+    processor = ReminderProcessor(
+        fake_supabase_client,
+        batch_size=10,
+        delivery=delivery,
+    )
+
+    processed = processor.process_due_reminders(NOW)
+
+    assert processed == 1
+    delivery.deliver.assert_called_once_with(
+        {
+            "id": REMINDER_A_ID,
+            "task_id": "00000000-0000-0000-0000-000000000011",
+            "user_id": "00000000-0000-0000-0000-000000000001",
+            "remind_at": "2026-10-01T19:00:00+00:00",
+            "status": "pending",
+            "channel": "in_app",
+        },
+        REMINDER_A_ID,
+    )
+    assert fake_supabase_client.tables["reminders"][0]["status"] == "sent"
+
+
+@pytest.mark.parametrize(
+    ("result", "expected_class"),
+    [
+        (
+            DeliveryResult.failed_result(DeliveryFailureClass.retryable),
+            DeliveryFailureClass.retryable,
+        ),
+        (
+            DeliveryResult.failed_result(DeliveryFailureClass.permanent),
+            DeliveryFailureClass.permanent,
+        ),
+    ],
+)
+def test_delivery_result_preserves_failure_class(
+    fake_supabase_client,
+    result,
+    expected_class,
+):
+    delivery = Mock()
+    delivery.deliver.return_value = result
+    processor = ReminderProcessor(
+        fake_supabase_client,
+        batch_size=10,
+        delivery=delivery,
+    )
+
+    processed = processor.process_reminder(
+        reminder_row(REMINDER_A_ID, "2026-10-01T19:00:00+00:00")
+    )
+
+    assert processed.outcome == DeliveryOutcome.failed
+    assert processed.failure_class == expected_class
+
+
+def test_delivery_result_preserves_optional_error_code(fake_supabase_client):
+    delivery = Mock()
+    delivery.deliver.return_value = DeliveryResult.failed_result(
+        DeliveryFailureClass.retryable,
+        error_code="temporary_unavailable",
+    )
+    processor = ReminderProcessor(
+        fake_supabase_client,
+        batch_size=10,
+        delivery=delivery,
+    )
+
+    result = processor.process_reminder(
+        reminder_row(REMINDER_A_ID, "2026-10-01T19:00:00+00:00")
+    )
+
+    assert result.error_code == "temporary_unavailable"
+
+
+@pytest.mark.parametrize(
+    ("error", "expected_outcome", "expected_class", "error_code"),
+    [
+        (
+            RetryableDeliveryError("temporary", "temporary_error"),
+            DeliveryOutcome.failed,
+            DeliveryFailureClass.retryable,
+            "temporary_error",
+        ),
+        (
+            PermanentDeliveryError("permanent", "invalid_request"),
+            DeliveryOutcome.failed,
+            DeliveryFailureClass.permanent,
+            "invalid_request",
+        ),
+        (
+            UnknownDeliveryResultError("ambiguous", "ambiguous_result"),
+            DeliveryOutcome.unknown,
+            None,
+            "ambiguous_result",
+        ),
+    ],
+)
+def test_typed_delivery_errors_are_classified(
+    fake_supabase_client,
+    error,
+    expected_outcome,
+    expected_class,
+    error_code,
+):
+    delivery = Mock()
+    delivery.deliver.side_effect = error
+    processor = ReminderProcessor(
+        fake_supabase_client,
+        batch_size=10,
+        delivery=delivery,
+    )
+
+    result = processor.process_reminder(
+        reminder_row(REMINDER_A_ID, "2026-10-01T19:00:00+00:00")
+    )
+
+    assert result.outcome == expected_outcome
+    assert result.failure_class == expected_class
+    assert result.error_code == error_code
+
+
+def test_generic_delivery_exception_becomes_unknown(fake_supabase_client):
+    delivery = Mock()
+    delivery.deliver.side_effect = RuntimeError("unclassified")
+    processor = ReminderProcessor(
+        fake_supabase_client,
+        batch_size=10,
+        delivery=delivery,
+    )
+
+    result = processor.process_reminder(
+        reminder_row(REMINDER_A_ID, "2026-10-01T19:00:00+00:00")
+    )
+
+    assert result == DeliveryResult.unknown_result()
+
+
+def test_simulated_delivery_confirms(fake_supabase_client):
+    processor = ReminderProcessor(
+        fake_supabase_client,
+        batch_size=10,
+        delivery=SimulatedDelivery(),
+    )
+
+    result = processor.process_reminder(
+        reminder_row(REMINDER_A_ID, "2026-10-01T19:00:00+00:00")
+    )
+
+    assert result == DeliveryResult.confirmed_result()
+
+
+def test_failed_delivery_transitions_to_failed_without_sent(
+    fake_supabase_client,
+):
+    fake_supabase_client.seed(
+        "reminders",
+        [reminder_row(REMINDER_A_ID, "2026-10-01T19:00:00+00:00")],
+    )
+    delivery = Mock()
+    delivery.deliver.return_value = False
+    processor = ReminderProcessor(
+        fake_supabase_client,
+        batch_size=10,
+        delivery=delivery,
+    )
+
+    processed = processor.process_due_reminders(NOW)
+
+    assert processed == 0
+    delivery.deliver.assert_called_once()
+    assert fake_supabase_client.tables["reminders"][0]["status"] == "failed"
+    update_payloads = [
+        operation["payload"]
+        for operation in fake_supabase_client.operations
+        if operation["operation"] == "update"
+    ]
+    assert update_payloads == [
+        {"status": "processing"},
+        {
+            "delivery_outcome": "failed",
+            "delivery_result_at": update_payloads[1]["delivery_result_at"],
+        },
+        {"status": "failed"},
+    ]
+
+
+def test_delivery_happens_before_sent_transition(fake_supabase_client):
+    fake_supabase_client.seed(
+        "reminders",
+        [reminder_row(REMINDER_A_ID, "2026-10-01T19:00:00+00:00")],
+    )
+    events = []
+
+    class RecordingDelivery:
+        def deliver(self, reminder, idempotency_key):
+            events.append(("delivery", idempotency_key))
+            return DeliveryOutcome.confirmed
+
+    processor = ReminderProcessor(
+        fake_supabase_client,
+        batch_size=10,
+        delivery=RecordingDelivery(),
+    )
+    original_transition = processor.transition_status
+
+    def record_transition(
+        reminder_id,
+        expected_status,
+        new_status,
+        expected_delivery_outcome=None,
+    ):
+        if new_status == "sent":
+            events.append("sent")
+        return original_transition(
+            reminder_id,
+            expected_status,
+            new_status,
+            expected_delivery_outcome,
+        )
+
+    processor.transition_status = record_transition
+
+    processor.process_due_reminders(NOW)
+
+    assert events == [("delivery", REMINDER_A_ID), "sent"]
+
+
+def test_delivery_exception_persists_unknown_and_stays_processing(
+    fake_supabase_client,
+):
+    fake_supabase_client.seed(
+        "reminders",
+        [reminder_row(REMINDER_A_ID, "2026-10-01T19:00:00+00:00")],
+    )
+    delivery = Mock()
+    delivery.deliver.side_effect = RuntimeError("simulated delivery failure")
+    processor = ReminderProcessor(
+        fake_supabase_client,
+        batch_size=10,
+        delivery=delivery,
+    )
+
+    processed = processor.process_due_reminders(NOW)
+
+    assert processed == 0
+    assert fake_supabase_client.tables["reminders"][0]["status"] == "processing"
+    update_payloads = [
+        operation["payload"]
+        for operation in fake_supabase_client.operations
+        if operation["operation"] == "update"
+    ]
+    assert update_payloads[0] == {"status": "processing"}
+    assert update_payloads[1]["delivery_outcome"] == "unknown"
+    assert "delivery_result_at" in update_payloads[1]
+    assert len(update_payloads) == 2
+
+
+def test_processing_error_persists_unknown_and_stays_processing(
     fake_supabase_client,
     monkeypatch,
 ):
@@ -121,7 +403,649 @@ def test_processing_error_transitions_to_failed(
     processed = processor.process_due_reminders(NOW)
 
     assert processed == 0
-    assert fake_supabase_client.tables["reminders"][0]["status"] == "failed"
+    assert fake_supabase_client.tables["reminders"][0]["status"] == "processing"
+    assert (
+        fake_supabase_client.tables["reminders"][0]["delivery_outcome"]
+        == "unknown"
+    )
+
+
+def test_delivery_key_is_stable_for_repeated_logical_delivery(
+    fake_supabase_client,
+):
+    delivery = Mock()
+    delivery.deliver.return_value = DeliveryOutcome.confirmed
+    processor = ReminderProcessor(
+        fake_supabase_client,
+        batch_size=10,
+        delivery=delivery,
+    )
+    reminder = reminder_row(REMINDER_A_ID, "2026-10-01T19:00:00+00:00")
+
+    processor.process_reminder(reminder)
+    processor.process_reminder(reminder)
+
+    assert [call.args[1] for call in delivery.deliver.call_args_list] == [
+        REMINDER_A_ID,
+        REMINDER_A_ID,
+    ]
+
+
+def test_different_reminders_have_different_delivery_keys(
+    fake_supabase_client,
+):
+    delivery = Mock()
+    delivery.deliver.return_value = DeliveryOutcome.confirmed
+    processor = ReminderProcessor(
+        fake_supabase_client,
+        batch_size=10,
+        delivery=delivery,
+    )
+
+    processor.process_reminder(
+        reminder_row(REMINDER_A_ID, "2026-10-01T19:00:00+00:00")
+    )
+    processor.process_reminder(
+        reminder_row(REMINDER_B_ID, "2026-10-01T19:00:00+00:00")
+    )
+
+    assert [call.args[1] for call in delivery.deliver.call_args_list] == [
+        REMINDER_A_ID,
+        REMINDER_B_ID,
+    ]
+
+
+def test_unknown_delivery_persists_unknown_and_does_not_send(
+    fake_supabase_client,
+):
+    fake_supabase_client.seed(
+        "reminders",
+        [reminder_row(REMINDER_A_ID, "2026-10-01T19:00:00+00:00")],
+    )
+    delivery = Mock()
+    delivery.deliver.return_value = DeliveryOutcome.unknown
+    processor = ReminderProcessor(
+        fake_supabase_client,
+        batch_size=10,
+        delivery=delivery,
+    )
+
+    processed = processor.process_due_reminders(NOW)
+
+    row = fake_supabase_client.tables["reminders"][0]
+    assert processed == 0
+    assert row["status"] == "processing"
+    assert row["delivery_outcome"] == "unknown"
+    assert row["delivery_result_at"]
+
+
+def test_confirmed_delivery_can_complete_sent_without_delivery(
+    fake_supabase_client,
+):
+    fake_supabase_client.seed(
+        "reminders",
+        [
+            {
+                **reminder_row(
+                    REMINDER_A_ID,
+                    "2026-10-01T19:00:00+00:00",
+                    "processing",
+                ),
+                "delivery_outcome": "confirmed",
+                "delivery_result_at": "2026-10-01T21:01:00+00:00",
+            }
+        ],
+    )
+    delivery = Mock()
+    processor = ReminderProcessor(
+        fake_supabase_client,
+        batch_size=10,
+        delivery=delivery,
+    )
+
+    completed = processor.complete_confirmed_delivery(REMINDER_A_ID)
+
+    assert completed is True
+    assert fake_supabase_client.tables["reminders"][0]["status"] == "sent"
+    delivery.deliver.assert_not_called()
+
+
+def test_sent_requires_confirmed_delivery_outcome(fake_supabase_client):
+    fake_supabase_client.seed(
+        "reminders",
+        [
+            {
+                **reminder_row(
+                    REMINDER_A_ID,
+                    "2026-10-01T19:00:00+00:00",
+                    "processing",
+                ),
+                "delivery_outcome": "unknown",
+            }
+        ],
+    )
+    processor = ReminderProcessor(fake_supabase_client, batch_size=10)
+
+    completed = processor.complete_confirmed_delivery(REMINDER_A_ID)
+
+    assert completed is False
+    assert fake_supabase_client.tables["reminders"][0]["status"] == "processing"
+
+
+def test_crash_before_result_persistence_does_not_mark_sent(
+    fake_supabase_client,
+    monkeypatch,
+):
+    fake_supabase_client.seed(
+        "reminders",
+        [reminder_row(REMINDER_A_ID, "2026-10-01T19:00:00+00:00")],
+    )
+    processor = ReminderProcessor(fake_supabase_client, batch_size=10)
+    monkeypatch.setattr(
+        processor,
+        "persist_delivery_outcome",
+        Mock(side_effect=RuntimeError("simulated crash")),
+    )
+
+    with pytest.raises(RuntimeError, match="simulated crash"):
+        processor.process_due_reminders(NOW)
+
+    row = fake_supabase_client.tables["reminders"][0]
+    assert row["status"] == "processing"
+    assert "delivery_outcome" not in row
+
+
+def test_result_persistence_failure_is_not_hidden(fake_supabase_client):
+    fake_supabase_client.seed(
+        "reminders",
+        [reminder_row(REMINDER_A_ID, "2026-10-01T19:00:00+00:00")],
+    )
+    fake_supabase_client.execute_errors = [
+        None,
+        None,
+        RuntimeError("database down"),
+    ]
+    processor = ReminderProcessor(fake_supabase_client, batch_size=10)
+
+    with pytest.raises(RuntimeError, match="database down"):
+        processor.process_due_reminders(NOW)
+
+    assert fake_supabase_client.tables["reminders"][0]["status"] == "processing"
+
+
+def test_two_workers_cannot_claim_same_reminder(fake_supabase_client):
+    fake_supabase_client.seed(
+        "reminders",
+        [reminder_row(REMINDER_A_ID, "2026-10-01T19:00:00+00:00")],
+    )
+    first_processor = ReminderProcessor(fake_supabase_client, batch_size=10)
+    second_processor = ReminderProcessor(fake_supabase_client, batch_size=10)
+
+    assert first_processor.claim_reminder(REMINDER_A_ID, NOW) is True
+    assert second_processor.claim_reminder(REMINDER_A_ID, NOW) is False
+
+
+@pytest.mark.parametrize(
+    ("outcome", "expected_status"),
+    [
+        ("confirmed", "sent"),
+        ("failed", "failed"),
+    ],
+)
+def test_reconcile_processing_delivery_outcome(
+    fake_supabase_client,
+    outcome,
+    expected_status,
+):
+    fake_supabase_client.seed(
+        "reminders",
+        [
+            {
+                **reminder_row(
+                    REMINDER_A_ID,
+                    "2026-10-01T19:00:00+00:00",
+                    "processing",
+                ),
+                "delivery_outcome": outcome,
+                "delivery_result_at": "2026-10-01T21:01:00+00:00",
+            }
+        ],
+    )
+    delivery = Mock()
+    processor = ReminderProcessor(
+        fake_supabase_client,
+        batch_size=10,
+        delivery=delivery,
+    )
+
+    reconciled = processor.reconcile_delivery_outcomes()
+
+    row = fake_supabase_client.tables["reminders"][0]
+    assert reconciled == 1
+    assert row["status"] == expected_status
+    assert row["delivery_outcome"] == outcome
+    delivery.deliver.assert_not_called()
+
+
+@pytest.mark.parametrize("outcome", [None, "unknown"])
+def test_reconcile_leaves_uncertain_processing_reminders_unchanged(
+    fake_supabase_client,
+    outcome,
+):
+    row = reminder_row(
+        REMINDER_A_ID,
+        "2026-10-01T19:00:00+00:00",
+        "processing",
+    )
+    if outcome is not None:
+        row["delivery_outcome"] = outcome
+    fake_supabase_client.seed("reminders", [row])
+    processor = ReminderProcessor(fake_supabase_client, batch_size=10)
+
+    reconciled = processor.reconcile_delivery_outcomes()
+
+    assert reconciled == 0
+    assert fake_supabase_client.tables["reminders"][0]["status"] == "processing"
+    assert fake_supabase_client.tables["reminders"][0].get(
+        "delivery_outcome"
+    ) == outcome
+
+
+@pytest.mark.parametrize("status", ["sent", "failed", "pending", "cancelled"])
+def test_reconcile_ignores_non_processing_reminders(
+    fake_supabase_client,
+    status,
+):
+    fake_supabase_client.seed(
+        "reminders",
+        [
+            {
+                **reminder_row(
+                    REMINDER_A_ID,
+                    "2026-10-01T19:00:00+00:00",
+                    status,
+                ),
+                "delivery_outcome": "confirmed",
+            }
+        ],
+    )
+    processor = ReminderProcessor(fake_supabase_client, batch_size=10)
+
+    reconciled = processor.reconcile_delivery_outcomes()
+
+    assert reconciled == 0
+    assert fake_supabase_client.tables["reminders"][0]["status"] == status
+
+
+@pytest.mark.parametrize("outcome", ["confirmed", "failed"])
+def test_two_workers_reconcile_same_reminder_conditionally(
+    fake_supabase_client,
+    outcome,
+):
+    fake_supabase_client.seed(
+        "reminders",
+        [
+            {
+                **reminder_row(
+                    REMINDER_A_ID,
+                    "2026-10-01T19:00:00+00:00",
+                    "processing",
+                ),
+                "delivery_outcome": outcome,
+            }
+        ],
+    )
+    first_processor = ReminderProcessor(fake_supabase_client, batch_size=10)
+    second_processor = ReminderProcessor(fake_supabase_client, batch_size=10)
+
+    assert first_processor.reconcile_delivery_outcomes() == 1
+    assert second_processor.reconcile_delivery_outcomes() == 0
+    assert len(
+        [
+            operation
+            for operation in fake_supabase_client.operations
+            if operation["operation"] == "update"
+        ]
+    ) == 1
+
+
+def retryable_reminder_row(
+    reminder_id=REMINDER_A_ID,
+    retry_count=0,
+    next_retry_at="2026-10-01T20:00:00+00:00",
+    status="failed",
+):
+    return {
+        **reminder_row(reminder_id, "2026-10-01T19:00:00+00:00", status),
+        "delivery_outcome": "failed",
+        "delivery_result_at": "2026-10-01T19:01:00+00:00",
+        "retry_count": retry_count,
+        "next_retry_at": next_retry_at,
+        "delivery_failure_class": "retryable",
+        "delivery_error_code": "temporary_error",
+    }
+
+
+def test_retryable_due_reminder_is_eligible(fake_supabase_client):
+    fake_supabase_client.seed("reminders", [retryable_reminder_row()])
+    processor = ReminderProcessor(fake_supabase_client, batch_size=10)
+
+    reminders = processor.get_retryable_reminders(NOW)
+
+    assert [reminder["id"] for reminder in reminders] == [REMINDER_A_ID]
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        retryable_reminder_row(
+            next_retry_at="2026-10-01T22:00:00+00:00"
+        ),
+        {
+            **retryable_reminder_row(),
+            "delivery_failure_class": "permanent",
+        },
+        {
+            **retryable_reminder_row(),
+            "delivery_outcome": "unknown",
+        },
+        {
+            **retryable_reminder_row(),
+            "delivery_failure_class": None,
+        },
+        retryable_reminder_row(retry_count=3),
+        {
+            **retryable_reminder_row(),
+            "status": "cancelled",
+        },
+    ],
+)
+def test_noneligible_reminders_are_not_selected_for_retry(
+    fake_supabase_client,
+    row,
+):
+    fake_supabase_client.seed("reminders", [row])
+    processor = ReminderProcessor(fake_supabase_client, batch_size=10)
+
+    assert processor.get_retryable_reminders(NOW) == []
+
+
+def test_retry_claim_increments_once_and_clears_next_retry_at(
+    fake_supabase_client,
+):
+    row = retryable_reminder_row()
+    fake_supabase_client.seed("reminders", [row])
+    processor = ReminderProcessor(fake_supabase_client, batch_size=10)
+
+    claimed = processor.claim_retry(row, NOW)
+
+    updated = fake_supabase_client.tables["reminders"][0]
+    assert claimed is True
+    assert updated["status"] == "processing"
+    assert updated["retry_count"] == 1
+    assert updated["next_retry_at"] is None
+    assert updated["delivery_outcome"] is None
+    assert updated["delivery_result_at"] is None
+    assert updated["delivery_failure_class"] is None
+    assert updated["delivery_error_code"] is None
+
+
+def test_retry_claim_processing_null_is_ignored_by_recovery(
+    fake_supabase_client,
+):
+    row = retryable_reminder_row()
+    fake_supabase_client.seed("reminders", [row])
+    processor = ReminderProcessor(fake_supabase_client, batch_size=10)
+
+    assert processor.claim_retry(row, NOW) is True
+    reconciled = processor.reconcile_delivery_outcomes()
+
+    updated = fake_supabase_client.tables["reminders"][0]
+    assert reconciled == 0
+    assert updated["status"] == "processing"
+    assert updated["delivery_outcome"] is None
+    assert updated["retry_count"] == 1
+
+
+def test_second_worker_cannot_claim_same_retry_or_call_delivery(
+    fake_supabase_client,
+):
+    row = retryable_reminder_row()
+    fake_supabase_client.seed("reminders", [row])
+    first_processor = ReminderProcessor(fake_supabase_client, batch_size=10)
+    delivery = Mock()
+    second_processor = ReminderProcessor(
+        fake_supabase_client,
+        batch_size=10,
+        delivery=delivery,
+    )
+
+    assert first_processor.claim_retry(row, NOW) is True
+    assert second_processor.claim_retry(row, NOW) is False
+    delivery.deliver.assert_not_called()
+    assert fake_supabase_client.tables["reminders"][0]["retry_count"] == 1
+
+
+def test_only_one_worker_executes_claimed_retry(
+    fake_supabase_client,
+):
+    row = retryable_reminder_row()
+    fake_supabase_client.seed("reminders", [row])
+    first_delivery = Mock()
+    first_delivery.deliver.return_value = DeliveryResult.confirmed_result()
+    second_delivery = Mock()
+    first_processor = ReminderProcessor(
+        fake_supabase_client,
+        batch_size=10,
+        delivery=first_delivery,
+    )
+    second_processor = ReminderProcessor(
+        fake_supabase_client,
+        batch_size=10,
+        delivery=second_delivery,
+    )
+
+    assert first_processor.process_retries(NOW) == 1
+    assert second_processor.process_retries(NOW) == 0
+    first_delivery.deliver.assert_called_once()
+    second_delivery.deliver.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("retry_count", "expected_delay"),
+    [(0, 30), (1, 60), (2, 120)],
+)
+def test_retry_backoff_nominal_values(monkeypatch, retry_count, expected_delay):
+    monkeypatch.setattr(
+        reminder_processor.random,
+        "uniform",
+        lambda lower, upper: lower,
+    )
+    monkeypatch.setattr(reminder_processor, "REMINDER_RETRY_JITTER_RATIO", 0)
+
+    assert calculate_retry_delay(retry_count) == expected_delay
+
+
+def test_retry_backoff_is_capped_at_maximum(monkeypatch):
+    monkeypatch.setattr(
+        reminder_processor.random,
+        "uniform",
+        lambda lower, upper: upper,
+    )
+
+    assert calculate_retry_delay(10) == 300
+
+
+def test_retry_backoff_jitter_stays_within_approved_range(monkeypatch):
+    bounds = []
+
+    def capture_bounds(lower, upper):
+        bounds.extend([lower, upper])
+        return (lower + upper) / 2
+
+    monkeypatch.setattr(reminder_processor.random, "uniform", capture_bounds)
+
+    delay = calculate_retry_delay(0)
+
+    assert bounds == [24.0, 36.0]
+    assert bounds[0] <= delay <= bounds[1]
+
+
+def test_retry_confirmation_uses_same_id_and_ends_sent(
+    fake_supabase_client,
+):
+    fake_supabase_client.seed(
+        "reminders",
+        [retryable_reminder_row()],
+    )
+    delivery = Mock()
+    delivery.deliver.return_value = DeliveryResult.confirmed_result()
+    processor = ReminderProcessor(
+        fake_supabase_client,
+        batch_size=10,
+        delivery=delivery,
+    )
+
+    processed = processor.process_retries(NOW)
+
+    updated = fake_supabase_client.tables["reminders"][0]
+    assert processed == 1
+    assert updated["status"] == "sent"
+    assert updated["delivery_outcome"] == "confirmed"
+    assert updated["next_retry_at"] is None
+    assert updated["delivery_failure_class"] is None
+    assert updated["delivery_error_code"] is None
+    assert delivery.deliver.call_args.args[1] == REMINDER_A_ID
+
+
+def test_retryable_failure_schedules_next_retry(
+    fake_supabase_client,
+    monkeypatch,
+):
+    fake_supabase_client.seed(
+        "reminders",
+        [retryable_reminder_row(retry_count=0)],
+    )
+    delivery = Mock()
+    delivery.deliver.return_value = DeliveryResult.failed_result(
+        DeliveryFailureClass.retryable,
+        "temporary_error",
+    )
+    monkeypatch.setattr(
+        reminder_processor,
+        "calculate_retry_delay",
+        lambda retry_count: 30,
+    )
+    processor = ReminderProcessor(
+        fake_supabase_client,
+        batch_size=10,
+        delivery=delivery,
+    )
+
+    processor.process_retries(NOW)
+
+    updated = fake_supabase_client.tables["reminders"][0]
+    assert updated["status"] == "failed"
+    assert updated["retry_count"] == 1
+    assert updated["delivery_failure_class"] == "retryable"
+    assert updated["delivery_error_code"] == "temporary_error"
+    assert updated["next_retry_at"]
+
+
+def test_permanent_retry_failure_has_no_next_retry(fake_supabase_client):
+    fake_supabase_client.seed(
+        "reminders",
+        [retryable_reminder_row()],
+    )
+    delivery = Mock()
+    delivery.deliver.return_value = DeliveryResult.failed_result(
+        DeliveryFailureClass.permanent,
+        "invalid_request",
+    )
+    processor = ReminderProcessor(
+        fake_supabase_client,
+        batch_size=10,
+        delivery=delivery,
+    )
+
+    processor.process_retries(NOW)
+
+    updated = fake_supabase_client.tables["reminders"][0]
+    assert updated["status"] == "failed"
+    assert updated["delivery_failure_class"] == "permanent"
+    assert updated["delivery_error_code"] == "invalid_request"
+    assert updated["next_retry_at"] is None
+
+
+def test_third_retry_failure_exhausts_retries(fake_supabase_client):
+    fake_supabase_client.seed(
+        "reminders",
+        [retryable_reminder_row(retry_count=2)],
+    )
+    delivery = Mock()
+    delivery.deliver.return_value = DeliveryResult.failed_result(
+        DeliveryFailureClass.retryable,
+        "temporary_error",
+    )
+    processor = ReminderProcessor(
+        fake_supabase_client,
+        batch_size=10,
+        delivery=delivery,
+    )
+
+    processor.process_retries(NOW)
+    updated = fake_supabase_client.tables["reminders"][0]
+
+    assert updated["retry_count"] == 3
+    assert updated["delivery_failure_class"] == "permanent"
+    assert updated["delivery_error_code"] == "max_retries_exceeded"
+    assert updated["next_retry_at"] is None
+    assert processor.process_retries(NOW) == 0
+
+
+def test_unknown_retry_stays_processing_without_next_retry(
+    fake_supabase_client,
+):
+    fake_supabase_client.seed(
+        "reminders",
+        [retryable_reminder_row()],
+    )
+    delivery = Mock()
+    delivery.deliver.return_value = DeliveryResult.unknown_result(
+        "ambiguous_result"
+    )
+    processor = ReminderProcessor(
+        fake_supabase_client,
+        batch_size=10,
+        delivery=delivery,
+    )
+
+    processor.process_retries(NOW)
+
+    updated = fake_supabase_client.tables["reminders"][0]
+    assert updated["status"] == "processing"
+    assert updated["delivery_outcome"] == "unknown"
+    assert updated["next_retry_at"] is None
+
+
+def test_retry_result_persistence_failure_is_not_hidden(
+    fake_supabase_client,
+):
+    fake_supabase_client.seed(
+        "reminders",
+        [retryable_reminder_row()],
+    )
+    fake_supabase_client.execute_errors = [
+        None,
+        None,
+        RuntimeError("retry persistence failed"),
+    ]
+    processor = ReminderProcessor(fake_supabase_client, batch_size=10)
+
+    with pytest.raises(RuntimeError, match="retry persistence failed"):
+        processor.process_retries(NOW)
+
+    assert fake_supabase_client.tables["reminders"][0]["status"] == "processing"
 
 
 def test_batch_limits_number_of_processed_reminders(fake_supabase_client):
@@ -196,6 +1120,14 @@ def test_worker_loop_runs_one_controlled_cycle_and_shuts_down(
     monkeypatch,
 ):
     processor = Mock()
+    events = []
+    processor.reconcile_delivery_outcomes.side_effect = lambda: events.append(
+        "recovery"
+    )
+    processor.process_retries.side_effect = lambda now: events.append("retries")
+    processor.process_due_reminders.side_effect = lambda now: events.append(
+        "pending"
+    )
     create_client = Mock(return_value=fake_supabase_client)
     monkeypatch.setattr(reminder_worker, "create_worker_client", create_client)
     monkeypatch.setattr(reminder_worker, "ReminderProcessor", Mock(return_value=processor))
@@ -208,4 +1140,7 @@ def test_worker_loop_runs_one_controlled_cycle_and_shuts_down(
     reminder_worker.run_worker()
 
     create_client.assert_called_once_with()
+    processor.reconcile_delivery_outcomes.assert_called_once_with()
+    processor.process_retries.assert_called_once()
     processor.process_due_reminders.assert_called_once()
+    assert events == ["recovery", "retries", "pending"]

@@ -227,6 +227,15 @@ def test_update_reminder_rejects_internal_statuses(status):
         ReminderUpdate(status=status)
 
 
+@pytest.mark.parametrize(
+    "field",
+    ["delivery_outcome", "delivery_result_at"],
+)
+def test_update_reminder_rejects_delivery_metadata(field):
+    with pytest.raises(ValidationError):
+        ReminderUpdate(**{field: "confirmed"})
+
+
 def test_update_missing_reminder_returns_404(fake_supabase_client, user_a):
     with pytest.raises(HTTPException) as error:
         update_reminder(
