@@ -43,6 +43,7 @@ def run_worker():
                 cycle_started_at.isoformat()
             )
 
+            processor.recover_expired_leases(cycle_started_at)
             processor.reconcile_delivery_outcomes()
             processor.process_retries(cycle_started_at)
             processor.process_due_reminders(cycle_started_at)

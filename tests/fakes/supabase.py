@@ -95,6 +95,10 @@ class FakeQuery:
         self.filters.append(("lte", field, value))
         return self
 
+    def gt(self, field, value):
+        self.filters.append(("gt", field, value))
+        return self
+
     def order(self, field, desc=False):
         self.order_field = field
         self.order_desc = desc
@@ -172,6 +176,10 @@ class FakeQuery:
             if operator == "lte" and self._compare(row_value, value) > 0:
                 return False
             if operator == "lte" and row_value is None:
+                return False
+            if operator == "gt" and row_value is None:
+                return False
+            if operator == "gt" and self._compare(row_value, value) <= 0:
                 return False
         return True
 

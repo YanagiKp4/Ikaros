@@ -11,6 +11,12 @@ from apps.backend.app.schemas.reminder import (
 )
 
 
+PUBLIC_REMINDER_COLUMNS = (
+    "id, task_id, user_id, remind_at, status, channel, "
+    "created_at, updated_at"
+)
+
+
 def _raise_database_error(error: APIError):
     if error.code == "42501":
         raise HTTPException(
@@ -41,7 +47,7 @@ def get_reminders(client: Client, user_id: str):
         response = (
             client
             .table("reminders")
-            .select("*")
+            .select(PUBLIC_REMINDER_COLUMNS)
             .eq("user_id", user_id)
             .execute()
         )
@@ -60,7 +66,7 @@ def get_reminder_by_id(
         response = (
             client
             .table("reminders")
-            .select("*")
+            .select(PUBLIC_REMINDER_COLUMNS)
             .eq("id", reminder_id)
             .eq("user_id", user_id)
             .execute()
@@ -112,7 +118,7 @@ def create_reminder(
             client
             .table("reminders")
             .insert(data)
-            .select("*")
+            .select(PUBLIC_REMINDER_COLUMNS)
             .execute()
         )
     except APIError as error:
@@ -145,7 +151,7 @@ def create_reminder_for_task(
             client
             .table("reminders")
             .insert(data)
-            .select("*")
+            .select(PUBLIC_REMINDER_COLUMNS)
             .execute()
         )
     except APIError as error:
@@ -185,7 +191,7 @@ def update_reminder(
             .eq("id", reminder_id)
             .eq("user_id", user_id)
             .eq("status", ReminderStatus.pending.value)
-            .select("*")
+            .select(PUBLIC_REMINDER_COLUMNS)
             .execute()
         )
     except APIError as error:
