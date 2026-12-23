@@ -15,7 +15,6 @@ from tests.fakes.supabase import FakeSupabaseClient
 
 
 with patch("dotenv.load_dotenv", return_value=False):
-    from apps.backend.app.core.security import get_current_user
     from apps.backend.app.main import app
 
 

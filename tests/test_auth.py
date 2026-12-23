@@ -4,7 +4,6 @@ from unittest.mock import Mock
 import pytest
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
-from postgrest import APIError
 from supabase_auth.errors import AuthApiError
 
 from apps.backend.app.schemas.auth import LoginUser, RegisterUser

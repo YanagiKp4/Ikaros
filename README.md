@@ -11,7 +11,8 @@ Tecnologias actuales:
 - Uvicorn
 - Pydantic
 - Supabase Auth y Supabase Database
-- Pytest
+- Pytest y Ruff
+- uv para la version de Python y las dependencias
 
 ## Estado actual
 
@@ -65,25 +66,27 @@ tests/
 
 ## Requisitos
 
-- Python instalado.
+- [uv](https://docs.astral.sh/uv/). Instala tambien la version de Python indicada en
+  `.python-version`.
 - Una instancia de Supabase.
-- Un entorno virtual recomendado para aislar las dependencias.
 - Las variables de entorno indicadas en `.env.example`.
-
-La version de Python no esta fijada en este repositorio.
 
 ## Instalacion
 
-Desde la raiz del proyecto, en Windows PowerShell:
+En Windows PowerShell, instala uv una sola vez y abre una terminal nueva:
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+winget install --id=astral-sh.uv -e
 ```
 
-Si PowerShell bloquea la activacion del entorno, debe ajustarse la politica de
-ejecucion de la maquina segun las reglas del entorno local.
+Desde la raiz del proyecto:
+
+```powershell
+uv sync
+```
+
+Esto crea `.venv` con las versiones exactas de `uv.lock`. Para agregar una
+dependencia usa `uv add <paquete>`; para actualizarlas, `uv lock --upgrade`.
 
 ## Variables de entorno
 
@@ -102,10 +105,10 @@ configuracion.
 
 ## Ejecucion del backend
 
-Desde la raiz del proyecto, con el entorno virtual activo:
+Desde la raiz del proyecto:
 
 ```powershell
-uvicorn apps.backend.app.main:app --reload
+uv run uvicorn apps.backend.app.main:app --reload
 ```
 
 La aplicacion expone, entre otros, los grupos de endpoints de health,
@@ -116,14 +119,22 @@ autenticacion, perfiles, tareas y reminders.
 Suite completa:
 
 ```powershell
-python -m pytest -v
+uv run pytest -v
 ```
 
 Suite completa con cobertura:
 
 ```powershell
-python -m pytest --cov=apps.backend.app --cov-report=term-missing -v
+uv run pytest --cov=apps.backend.app --cov-report=term-missing -v
 ```
+
+Revision de codigo:
+
+```powershell
+uv run ruff check .
+```
+
+GitHub Actions ejecuta los tests y Ruff en cada pull request.
 
 Los tests utilizan un fake local de Supabase y no requieren conectarse a una
 instancia real.
@@ -133,7 +144,7 @@ instancia real.
 El worker es independiente de FastAPI y se ejecuta como modulo separado:
 
 ```powershell
-python -m apps.backend.app.workers.reminder_worker
+uv run python -m apps.backend.app.workers.reminder_worker
 ```
 
 Lee la configuracion del worker desde el entorno, obtiene reminders pendientes
