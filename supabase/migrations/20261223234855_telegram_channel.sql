@@ -47,3 +47,7 @@ create policy telegram_link_codes_update_own on public.telegram_link_codes
     with check (user_id = (select auth.uid()));
 create policy telegram_link_codes_delete_own on public.telegram_link_codes
     for delete to authenticated using (user_id = (select auth.uid()));
+
+-- Reintentos listos para procesar.
+create index reminders_retry_due_idx on public.reminders (next_retry_at)
+    where status = 'failed' and delivery_failure_class = 'retryable';

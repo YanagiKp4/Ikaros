@@ -1,5 +1,10 @@
 # IKAROS Database Baseline
 
+> El esquema vigente esta en `supabase/migrations`. Este documento es un registro
+> historico: despues de la auditoria la base recibio columnas de entrega,
+> reintentos y lease en `reminders`, y una foreign key de `public.users.id` a
+> `auth.users.id`.
+
 Este documento describe el estado real confirmado de la base de datos de
 IKAROS en el momento de la auditoria administrativa de solo lectura.
 

@@ -103,6 +103,11 @@ valores reales en el repositorio.
 Las dos variables del worker tienen valores predeterminados positivos en la
 configuracion.
 
+## Base de datos
+
+El esquema se versiona en `supabase/migrations`. Todo cambio de tablas, permisos o
+policies se agrega como una migracion nueva; las ya aplicadas no se editan.
+
 ## Ejecucion del backend
 
 Desde la raiz del proyecto:
