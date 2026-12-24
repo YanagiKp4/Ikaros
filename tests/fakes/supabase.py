@@ -97,6 +97,10 @@ class FakeQuery:
         self.filters.append(("eq", field, value))
         return self
 
+    def neq(self, field, value):
+        self.filters.append(("neq", field, value))
+        return self
+
     def lte(self, field, value):
         self.filters.append(("lte", field, value))
         return self
@@ -197,6 +201,8 @@ class FakeQuery:
         for operator, field, value in self.filters:
             row_value = row.get(field)
             if operator == "eq" and row_value != value:
+                return False
+            if operator == "neq" and row_value == value:
                 return False
             if operator == "lte" and self._compare(row_value, value) > 0:
                 return False

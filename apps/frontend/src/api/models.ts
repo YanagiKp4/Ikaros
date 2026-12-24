@@ -10,12 +10,15 @@ export type Task = {
   created_at: string;
 };
 
+export type ReminderRepeat = "daily" | "weekly" | "monthly";
+
 export type Reminder = {
   id: string;
   task_id: string;
   remind_at: string;
   status: "pending" | "processing" | "sent" | "failed" | "cancelled";
   channel: "in_app" | "email" | "whatsapp" | "push" | "telegram";
+  repeat: ReminderRepeat | null;
 };
 
 export type Note = {
@@ -32,6 +35,12 @@ const channelLabels: Record<Reminder["channel"], string> = {
   whatsapp: "WhatsApp",
   push: "Push",
   telegram: "Telegram",
+};
+
+export const repeatLabels: Record<ReminderRepeat, string> = {
+  daily: "Cada día",
+  weekly: "Cada semana",
+  monthly: "Cada mes",
 };
 
 export function formatChannel(channel: Reminder["channel"]): string {

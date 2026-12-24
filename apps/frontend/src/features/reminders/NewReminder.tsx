@@ -3,12 +3,14 @@ import { useState, type FormEvent } from "react";
 import { apiPost } from "../../api/client";
 import { ApiError } from "../../api/errors";
 import { fromLocalInput, toLocalInput } from "../../lib/dates";
+import RepeatSelect, { repeatFields, type RepeatValue } from "./RepeatSelect";
 
 type NewReminderProps = { onCreated: () => void };
 
 export default function NewReminder({ onCreated }: NewReminderProps) {
   const [title, setTitle] = useState("");
   const [remindAt, setRemindAt] = useState("");
+  const [repeat, setRepeat] = useState<RepeatValue>("");
   const [channel, setChannel] = useState("telegram");
   const [taskId, setTaskId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -35,10 +37,12 @@ export default function NewReminder({ onCreated }: NewReminderProps) {
       await apiPost(`/tasks/${id}/reminders`, {
         remind_at: fromLocalInput(remindAt),
         channel,
+        ...repeatFields(repeat),
       });
       setTaskId(null);
       setTitle("");
       setRemindAt("");
+      setRepeat("");
       setMessage("Recordatorio creado.");
       onCreated();
     } catch (cause) {
@@ -82,6 +86,10 @@ export default function NewReminder({ onCreated }: NewReminderProps) {
             value={remindAt}
             onChange={(event) => setRemindAt(event.target.value)}
           />
+        </label>
+        <label>
+          Repetir
+          <RepeatSelect value={repeat} onChange={setRepeat} />
         </label>
         <label>
           Dónde

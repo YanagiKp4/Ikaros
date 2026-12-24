@@ -1,7 +1,9 @@
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 
 import httpx
+from postgrest import APIError
 from supabase import Client
 
 from apps.backend.app.services.telegram_service import hash_link_code
@@ -20,6 +22,15 @@ logger = logging.getLogger(__name__)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
+UPDATE_TYPES = ["message", "callback_query"]
+
+SNOOZE_OPTIONS = {
+    "10m": ("10 min", timedelta(minutes=10)),
+    "1h": ("1 hora", timedelta(hours=1)),
+    "1d": ("1 día", timedelta(days=1)),
+}
+
+
 class TelegramError(Exception):
     def __init__(self, status_code: int):
         super().__init__(f"Telegram respondió con HTTP {status_code}")
@@ -28,6 +39,8 @@ class TelegramError(Exception):
 
 class TelegramBot:
     def __init__(self, token: str, transport: httpx.BaseTransport | None = None):
+        # Se deriva del token para no pedir otra clave.
+        self.webhook_secret = sha256(f"webhook:{token}".encode()).hexdigest()
         self._http = httpx.Client(
             base_url=f"https://api.telegram.org/bot{token}/",
             timeout=10,
@@ -40,14 +53,47 @@ class TelegramBot:
             raise TelegramError(response.status_code)
         return response.json()["result"]
 
-    def send_message(self, chat_id: int, text: str):
-        return self._call("sendMessage", {"chat_id": chat_id, "text": text})
+    def send_message(self, chat_id: int, text: str, buttons: list | None = None):
+        payload = {"chat_id": chat_id, "text": text}
+        if buttons:
+            payload["reply_markup"] = {"inline_keyboard": buttons}
+        return self._call("sendMessage", payload)
+
+    def replace_message(self, chat_id: int, message_id: int, text: str):
+        """Cambia el texto y quita los botones."""
+        return self._call("editMessageText", {
+            "chat_id": chat_id,
+            "message_id": message_id,
+            "text": text,
+        })
+
+    def answer_button(self, query_id: str, text: str):
+        return self._call(
+            "answerCallbackQuery", {"callback_query_id": query_id, "text": text}
+        )
+
+    def set_webhook(self, url: str):
+        return self._call("setWebhook", {
+            "url": url,
+            "secret_token": self.webhook_secret,
+            "allowed_updates": UPDATE_TYPES,
+        })
 
     def get_updates(self, offset: int | None):
-        payload = {"timeout": 0, "allowed_updates": ["message"]}
+        payload = {"timeout": 0, "allowed_updates": UPDATE_TYPES}
         if offset is not None:
             payload["offset"] = offset
         return self._call("getUpdates", payload)
+
+
+def reminder_buttons(reminder_id: str) -> list:
+    return [
+        [{"text": "✅ Hecho", "callback_data": f"done:{reminder_id}"}],
+        [
+            {"text": f"💤 {label}", "callback_data": f"{key}:{reminder_id}"}
+            for key, (label, _) in SNOOZE_OPTIONS.items()
+        ],
+    ]
 
 
 class ChannelDelivery:
@@ -81,7 +127,11 @@ class ChannelDelivery:
             raise PermanentDeliveryError(error_code="telegram_not_linked")
 
         try:
-            self.bot.send_message(chat_id, f"⏰ Recordatorio: {title}")
+            self.bot.send_message(
+                chat_id,
+                f"⏰ Recordatorio: {title}",
+                reminder_buttons(reminder["id"]),
+            )
         except TelegramError as error:
             code = f"telegram_{error.status_code}"
             # 400: chat inexistente. 403: el usuario bloqueó el bot.
@@ -119,36 +169,179 @@ class ChannelDelivery:
         return task["title"], accounts[0]["chat_id"] if accounts else None
 
 
-class TelegramLinker:
-    """Vincula el chat de quien abre el enlace t.me/<bot>?start=<código>."""
+class TelegramInbox:
+    """Atiende lo que el usuario hace en el chat del bot.
 
-    def __init__(self, client: Client, bot: TelegramBot):
+    Vincula a quien abre el enlace t.me/<bot>?start=<código> y procesa los
+    botones de cada recordatorio.
+    """
+
+    def __init__(
+        self,
+        client: Client,
+        bot: TelegramBot,
+        webhook_url: str | None = None,
+    ):
         self.client = client
         self.bot = bot
+        self.webhook_url = webhook_url
+        self._webhook_ready = False
         self._offset: int | None = None
 
     def process_updates(self):
+        """Registra el webhook una vez o, si no hay, consulta los mensajes."""
+        if self.webhook_url:
+            if not self._webhook_ready:
+                self.bot.set_webhook(self.webhook_url)
+                self._webhook_ready = True
+            return
+
         for update in self.bot.get_updates(self._offset):
             self._offset = update["update_id"] + 1
-            message = update.get("message", {})
-            text = message.get("text", "")
-            if (
-                message.get("chat", {}).get("type") != "private"
-                or text.split(" ")[0] != "/start"
-            ):
-                continue
+            self.handle(update)
 
-            chat_id = message["chat"]["id"]
-            try:
-                reply = self._link(chat_id, text.removeprefix("/start").strip())
-            except Exception:
-                logger.exception("Failed to link a Telegram account")
-                reply = "No se pudo vincular la cuenta. Abre el enlace otra vez."
+    def handle(self, update: dict):
+        if "callback_query" in update:
+            self._handle_button(update["callback_query"])
+        else:
+            self._handle_message(update.get("message", {}))
 
+    def _handle_message(self, message: dict):
+        text = message.get("text", "")
+        if (
+            message.get("chat", {}).get("type") != "private"
+            or text.split(" ")[0] != "/start"
+        ):
+            return
+
+        chat_id = message["chat"]["id"]
+        try:
+            reply = self._link(chat_id, text.removeprefix("/start").strip())
+        except Exception:
+            logger.exception("Failed to link a Telegram account")
+            reply = "No se pudo vincular la cuenta. Abre el enlace otra vez."
+
+        try:
+            self.bot.send_message(chat_id, reply)
+        except (TelegramError, httpx.TransportError):
+            logger.warning("Failed to reply to a Telegram /start message")
+
+    def _handle_button(self, query: dict):
+        message = query.get("message")
+        if not message:
+            return
+
+        chat_id = message["chat"]["id"]
+        action, _, reminder_id = query.get("data", "").partition(":")
+        new_text = None
+        try:
+            notice, new_text = self._apply_button(chat_id, action, reminder_id)
+        except Exception:
+            logger.exception("Failed to process a Telegram button")
+            notice = "No se pudo guardar. Inténtalo otra vez."
+
+        try:
+            self.bot.answer_button(query["id"], notice)
+        except (TelegramError, httpx.TransportError):
+            logger.warning("Failed to answer a Telegram button")
+
+        if new_text:
             try:
-                self.bot.send_message(chat_id, reply)
+                self.bot.replace_message(
+                    chat_id, message["message_id"], new_text
+                )
             except (TelegramError, httpx.TransportError):
-                logger.warning("Failed to reply to a Telegram /start message")
+                logger.warning("Failed to update a Telegram reminder")
+
+    def _apply_button(
+        self, chat_id: int, action: str, reminder_id: str
+    ) -> tuple[str, str | None]:
+        """Devuelve el aviso breve y el texto que reemplaza al mensaje."""
+        accounts = (
+            self.client
+            .table("telegram_accounts")
+            .select("user_id")
+            .eq("chat_id", chat_id)
+            .execute()
+            .data
+        )
+        if not accounts:
+            return "Este chat ya no está vinculado a Ikaros.", None
+
+        user_id = accounts[0]["user_id"]
+        reminders = (
+            self.client
+            .table("reminders")
+            .select("task_id")
+            .eq("id", reminder_id)
+            .eq("user_id", user_id)
+            .execute()
+            .data
+        )
+        if not reminders:
+            return "Ese recordatorio ya no existe.", None
+
+        task_id = reminders[0]["task_id"]
+        task = (
+            self.client
+            .table("tasks")
+            .select("title, status")
+            .eq("id", task_id)
+            .execute()
+            .data[0]
+        )
+
+        if action == "done" or task["status"] == "completed":
+            self._complete(task_id)
+            return "Hecho", f"✅ Hecho: {task['title']}"
+
+        label, delay = SNOOZE_OPTIONS[action]
+        self._snooze(task_id, user_id, delay)
+        return f"Pospuesto {label}", f"💤 Pospuesto {label}: {task['title']}"
+
+    def _complete(self, task_id: str):
+        # Si la tarea se repite, solo termina este aviso y no la serie.
+        repeats = (
+            self.client
+            .table("reminders")
+            .select("id")
+            .eq("task_id", task_id)
+            .eq("status", "pending")
+            .not_.is_("repeat", "null")
+            .execute()
+            .data
+        )
+        if not repeats:
+            (
+                self.client
+                .table("tasks")
+                .update({"status": "completed"})
+                .eq("id", task_id)
+                .execute()
+            )
+
+    def _snooze(self, task_id: str, user_id: str, delay: timedelta):
+        # Sin segundos: pulsar dos veces seguidas da la misma hora y la
+        # restricción única evita un segundo aviso.
+        remind_at = (datetime.now(timezone.utc) + delay).replace(
+            second=0, microsecond=0
+        )
+        try:
+            (
+                self.client
+                .table("reminders")
+                .insert({
+                    "task_id": task_id,
+                    "user_id": user_id,
+                    "remind_at": remind_at.isoformat(),
+                    "channel": "telegram",
+                    "status": "pending",
+                })
+                .execute()
+            )
+        except APIError as error:
+            if error.code != "23505":
+                raise
 
     def _link(self, chat_id: int, code: str) -> str:
         if not code:

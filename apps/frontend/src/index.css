@@ -404,6 +404,10 @@ select option {
   gap: 0.25rem;
 }
 
+.row-edit {
+  gap: 0.5rem;
+}
+
 .row-actions {
   justify-content: end;
   margin: -0.5rem -0.7rem -0.5rem 0;
@@ -419,7 +423,8 @@ select option {
   margin: 0 0 -0.4rem -0.7rem;
 }
 
-.row-edit input {
+.row-edit input,
+.row-edit select {
   flex: 1 1 13rem;
   width: auto;
 }

@@ -1,8 +1,9 @@
 import time
 from functools import cache
+from hmac import compare_digest
 from threading import Lock
 
-from fastapi import APIRouter, BackgroundTasks, status
+from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, status
 
 from apps.backend.app.workers.reminder_worker import ReminderCycle
 
@@ -50,3 +51,18 @@ def run_reminder_cycle(background_tasks: BackgroundTasks):
         background_tasks.add_task(_run_cycle)
 
     return {"accepted": accepted}
+
+
+@router.post("/telegram", status_code=status.HTTP_204_NO_CONTENT)
+def receive_telegram_update(
+    update: dict,
+    secret: str = Header("", alias="X-Telegram-Bot-Api-Secret-Token"),
+):
+    """Lo llama Telegram con cada mensaje o botón pulsado."""
+    inbox = _get_cycle().inbox
+    if inbox is None or not compare_digest(
+        secret.encode(), inbox.bot.webhook_secret.encode()
+    ):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
+
+    inbox.handle(update)
