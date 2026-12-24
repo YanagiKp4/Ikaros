@@ -7,9 +7,25 @@ import {
 
 import Brand from "../../components/Brand";
 import DayArc from "../../components/DayArc";
-import { getSupabaseClient, SUPABASE_CONFIG_ERROR } from "../../lib/supabase";
+import {
+  getSupabaseClient,
+  openedWithExpiredLink,
+  SUPABASE_CONFIG_ERROR,
+} from "../../lib/supabase";
 
-type AuthMode = "login" | "register";
+type AuthMode = "login" | "register" | "forgot";
+
+const titles: Record<AuthMode, string> = {
+  login: "Iniciar sesión",
+  register: "Crear cuenta",
+  forgot: "Recuperar contraseña",
+};
+
+const submitLabels: Record<AuthMode, string> = {
+  login: "Iniciar sesión",
+  register: "Crear cuenta",
+  forgot: "Enviar enlace",
+};
 
 type AuthOperation = "idle" | "loading";
 
@@ -17,7 +33,9 @@ export default function AuthScreen() {
   const [authMode, setAuthMode] = useState<AuthMode>("login");
   const [authOperation, setAuthOperation] = useState<AuthOperation>("idle");
   const [authMessage, setAuthMessage] = useState<string | null>(null);
-  const [authErrorMessage, setAuthErrorMessage] = useState<string | null>(null);
+  const [authErrorMessage, setAuthErrorMessage] = useState<string | null>(
+    openedWithExpiredLink ? "El enlace venció o ya se usó. Pide uno nuevo." : null,
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
@@ -41,7 +59,9 @@ export default function AuthScreen() {
     const genericMessage =
       mode === "register"
         ? "No se pudo completar el registro."
-        : "No se pudo iniciar sesión.";
+        : mode === "forgot"
+          ? "No se pudo enviar el enlace."
+          : "No se pudo iniciar sesión.";
 
     if (error instanceof Error && error.message === SUPABASE_CONFIG_ERROR) {
       return SUPABASE_CONFIG_ERROR;
@@ -129,7 +149,11 @@ export default function AuthScreen() {
     setAuthMessage(null);
     setAuthErrorMessage(null);
 
-    if (!normalizedEmail || !password || (authMode === "register" && !normalizedFullName)) {
+    if (
+      !normalizedEmail ||
+      (authMode !== "forgot" && !password) ||
+      (authMode === "register" && !normalizedFullName)
+    ) {
       setAuthErrorMessage("Completa todos los campos requeridos.");
       return;
     }
@@ -138,6 +162,22 @@ export default function AuthScreen() {
 
     try {
       const supabaseClient = getSupabaseClient();
+
+      if (authMode === "forgot") {
+        const { error } = await supabaseClient.auth.resetPasswordForEmail(
+          normalizedEmail,
+          { redirectTo: window.location.origin },
+        );
+        if (error) {
+          throw error;
+        }
+        // No revela si el email tiene cuenta.
+        setAuthMessage(
+          "Si ese email tiene una cuenta, te llegará un enlace para crear una contraseña nueva.",
+        );
+        return;
+      }
+
       const result =
         authMode === "register"
           ? await supabaseClient.auth.signUp({
@@ -187,7 +227,7 @@ export default function AuthScreen() {
       </section>
       <section className="auth-panel" aria-labelledby="auth-title">
         <h1 id="auth-title">
-          {authMode === "login" ? "Iniciar sesión" : "Crear cuenta"}
+          {titles[authMode]}
         </h1>
         <form className="form" onSubmit={submitAuth}>
           {authMode === "register" && (
@@ -212,29 +252,39 @@ export default function AuthScreen() {
               disabled={authOperation === "loading"}
             />
           </label>
-          <label>
-            Contraseña
-            <input
-              type="password"
-              autoComplete={
-                authMode === "login" ? "current-password" : "new-password"
-              }
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              disabled={authOperation === "loading"}
-            />
-          </label>
+          {authMode !== "forgot" && (
+            <label>
+              Contraseña
+              <input
+                type="password"
+                autoComplete={
+                  authMode === "login" ? "current-password" : "new-password"
+                }
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                disabled={authOperation === "loading"}
+              />
+            </label>
+          )}
           <button type="submit" className="button-primary" disabled={authOperation === "loading"}>
             {authOperation === "loading"
               ? "Un momento..."
-              : authMode === "login"
-                ? "Iniciar sesión"
-                : "Crear cuenta"}
+              : submitLabels[authMode]}
           </button>
         </form>
         {authMessage && <p className="notice" role="status">{authMessage}</p>}
         {authErrorMessage && (
           <p className="notice notice-error" role="alert">{authErrorMessage}</p>
+        )}
+        {authMode === "login" && (
+          <button
+            type="button"
+            className="button-quiet"
+            onClick={() => switchAuthMode("forgot")}
+            disabled={authOperation === "loading"}
+          >
+            Olvidé mi contraseña
+          </button>
         )}
         <button
           type="button"
@@ -244,7 +294,7 @@ export default function AuthScreen() {
           }
           disabled={authOperation === "loading"}
         >
-          {authMode === "login" ? "Crear una cuenta" : "Ya tengo una cuenta"}
+          {authMode === "login" ? "Crear una cuenta" : "Volver a iniciar sesión"}
         </button>
       </section>
     </main>

@@ -99,7 +99,8 @@ a:hover {
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -147,6 +148,11 @@ button:disabled {
   color: var(--feather);
 }
 
+.button-danger {
+  border-color: var(--coral);
+  color: var(--coral);
+}
+
 .form,
 .form label {
   display: grid;
@@ -161,12 +167,29 @@ button:disabled {
   color: var(--mist);
 }
 
-.form button {
+.form > button {
   margin-top: 0.5rem;
 }
 
+.form-panel {
+  padding: 1.25rem;
+  border-radius: 14px;
+  background: var(--sky);
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 1.25rem;
+}
+
+textarea {
+  resize: vertical;
+}
+
 input,
-select {
+select,
+textarea {
   width: 100%;
   min-height: 2.9rem;
   padding: 0.5rem 0.8rem;
@@ -177,7 +200,8 @@ select {
 }
 
 input:hover,
-select:hover {
+select:hover,
+textarea:hover {
   border-color: var(--mist);
 }
 
@@ -326,11 +350,6 @@ select option {
   margin: 0 auto;
 }
 
-.page-narrow {
-  max-width: 30rem;
-  margin: 0;
-}
-
 .page-header {
   display: flex;
   flex-wrap: wrap;
@@ -341,6 +360,110 @@ select option {
 
 .page-header .muted {
   margin-top: 0.5rem;
+}
+
+.stack {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+}
+
+/* Listas con acciones */
+
+.rows > li {
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.35rem 1rem;
+}
+
+.row-text {
+  overflow-wrap: anywhere;
+}
+
+.row-time {
+  width: 4.5rem;
+}
+
+.row-actions,
+.row-edit,
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.row-actions {
+  justify-content: end;
+  margin: -0.5rem -0.7rem -0.5rem 0;
+}
+
+.row-edit,
+.reminders-lists .row-actions {
+  grid-column: 2 / -1;
+  justify-content: start;
+}
+
+.reminders-lists .row-actions {
+  margin: 0 0 -0.4rem -0.7rem;
+}
+
+.row-edit input {
+  flex: 1 1 13rem;
+  width: auto;
+}
+
+.row-actions button {
+  padding: 0.4rem 0.7rem;
+}
+
+.is-done strong {
+  color: var(--mist);
+  text-decoration: line-through;
+}
+
+input[type="checkbox"] {
+  display: grid;
+  place-content: center;
+  width: 1.35rem;
+  min-height: 0;
+  height: 1.35rem;
+  margin: 0.05rem 0 0;
+  padding: 0;
+  appearance: none;
+  cursor: pointer;
+}
+
+input[type="checkbox"]:checked {
+  border-color: var(--wax);
+  background: var(--wax);
+}
+
+input[type="checkbox"]:checked::before {
+  content: "";
+  width: 0.35rem;
+  height: 0.7rem;
+  border: solid var(--deep);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-0.08rem) rotate(45deg);
+}
+
+.reminders-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 2.5rem clamp(2rem, 5vw, 4.5rem);
+}
+
+.reminders-lists {
+  display: grid;
+  align-content: start;
+  gap: 2.25rem;
 }
 
 /* Arco del día */
@@ -491,18 +614,21 @@ select option {
 
 .agenda small,
 .task-list small,
+.row small,
+.row strong,
 .agenda strong,
 .task-list strong {
   display: block;
 }
 
-.agenda time span {
+.agenda time span,
+.row-time span {
   font-size: 1.2rem;
   line-height: 1.2;
   color: var(--wax);
 }
 
-.task-list .is-late {
+small.is-late {
   color: var(--coral);
 }
 
@@ -577,10 +703,31 @@ select option {
   justify-self: center;
 }
 
+.auth-panel > .button-quiet + .button-quiet {
+  margin-top: -1.25rem;
+}
+
+.reset-screen {
+  display: grid;
+  align-content: center;
+  gap: 1.5rem;
+  width: min(100%, 26rem);
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+
 @media (max-width: 800px) {
+  .row-actions {
+    grid-column: 2 / -1;
+    justify-content: start;
+    margin: 0 0 -0.4rem -0.7rem;
+  }
+
   .app-shell,
   .auth-screen,
   .dashboard-columns,
+  .reminders-columns,
   .settings-group {
     grid-template-columns: minmax(0, 1fr);
   }

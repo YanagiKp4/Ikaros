@@ -2,8 +2,11 @@ import { useState, type FormEvent } from "react";
 
 import { apiPost } from "../../api/client";
 import { ApiError } from "../../api/errors";
+import { fromLocalInput, toLocalInput } from "../../lib/dates";
 
-export default function NewReminder() {
+type NewReminderProps = { onCreated: () => void };
+
+export default function NewReminder({ onCreated }: NewReminderProps) {
   const [title, setTitle] = useState("");
   const [remindAt, setRemindAt] = useState("");
   const [channel, setChannel] = useState("telegram");
@@ -30,14 +33,14 @@ export default function NewReminder() {
         setTaskId(id);
       }
       await apiPost(`/tasks/${id}/reminders`, {
-        // El campo da la hora local; toISOString la convierte a UTC.
-        remind_at: new Date(remindAt).toISOString(),
+        remind_at: fromLocalInput(remindAt),
         channel,
       });
       setTaskId(null);
       setTitle("");
       setRemindAt("");
       setMessage("Recordatorio creado.");
+      onCreated();
     } catch (cause) {
       if (cause instanceof ApiError && cause.kind === "conflict") {
         setError("Primero vincula tu cuenta de Telegram en Configuración.");
@@ -54,10 +57,8 @@ export default function NewReminder() {
   }
 
   return (
-    <section className="page page-narrow" aria-labelledby="new-reminder-title">
-      <header className="page-header">
-        <h1 id="new-reminder-title">Nuevo recordatorio</h1>
-      </header>
+    <section className="stack" aria-labelledby="new-reminder-title">
+      <h2 id="new-reminder-title">Nuevo recordatorio</h2>
       <form className="form" onSubmit={handleSubmit}>
         <label>
           Qué debo recordarte
@@ -77,6 +78,7 @@ export default function NewReminder() {
           <input
             required
             type="datetime-local"
+            min={toLocalInput(new Date())}
             value={remindAt}
             onChange={(event) => setRemindAt(event.target.value)}
           />

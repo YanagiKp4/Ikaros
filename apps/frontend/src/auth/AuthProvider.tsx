@@ -10,6 +10,7 @@ import type { Session, User } from "@supabase/supabase-js";
 
 import {
   getSupabaseClient,
+  openedFromRecoveryLink,
   SUPABASE_CONFIG_ERROR,
 } from "../lib/supabase";
 
@@ -19,6 +20,8 @@ type AuthContextValue = {
   session: Session | null;
   loading: boolean;
   error: string | null;
+  recovering: boolean;
+  finishRecovery: () => void;
   signOut: () => Promise<void>;
 };
 
@@ -38,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [recovering, setRecovering] = useState(openedFromRecoveryLink);
   const mountedRef = useRef(false);
   const clientRef = useRef<ReturnType<typeof getSupabaseClient> | null>(null);
 
@@ -64,12 +68,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const {
       data: { subscription },
-    } = supabaseClient.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabaseClient.auth.onAuthStateChange((event, nextSession) => {
       if (!mountedRef.current) {
         return;
       }
 
       sessionInitialized = true;
+      if (event === "PASSWORD_RECOVERY") {
+        setRecovering(true);
+      } else if (event === "SIGNED_OUT") {
+        setRecovering(false);
+      }
       setSession(nextSession);
       setUser(nextSession?.user ?? null);
       setLoading(false);
@@ -141,6 +150,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     session,
     loading,
     error,
+    recovering,
+    finishRecovery: () => setRecovering(false),
     signOut,
   };
 

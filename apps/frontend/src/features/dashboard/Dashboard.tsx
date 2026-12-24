@@ -2,25 +2,18 @@ import { useEffect, useRef, useState } from "react";
 
 import { ApiError } from "../../api/errors";
 import { apiGet } from "../../api/client";
+import { formatChannel, type Reminder, type Task } from "../../api/models";
 import DayArc from "../../components/DayArc";
-
-type Task = {
-  id: string;
-  title: string;
-  status: "pending" | "completed" | string;
-  due_date: string | null;
-};
-
-type Reminder = {
-  id: string;
-  task_id: string;
-  remind_at: string;
-  status: "pending" | "processing" | "sent" | "failed" | "cancelled" | string;
-  channel: "in_app" | "email" | "whatsapp" | "push" | "telegram" | string;
-};
+import {
+  describeDueDate,
+  formatAgendaDay,
+  formatDay,
+  formatTime,
+  isSameDay,
+} from "../../lib/dates";
 
 type DashboardProps = {
-  onNavigate: (view: "reminders") => void;
+  onNavigate: (view: "tasks" | "reminders") => void;
 };
 
 function safeLoadError(error: unknown): string {
@@ -29,84 +22,6 @@ function safeLoadError(error: unknown): string {
   }
 
   return "No se pudieron cargar los datos.";
-}
-
-function formatDate(value: string | null): string | null {
-  if (!value) {
-    return null;
-  }
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return "Fecha no disponible";
-  }
-
-  return new Intl.DateTimeFormat("es-ES", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
-}
-
-function formatChannel(channel: Reminder["channel"]): string {
-  const labels: Record<string, string> = {
-    in_app: "En la aplicación",
-    email: "Email",
-    whatsapp: "WhatsApp",
-    push: "Push",
-    telegram: "Telegram",
-  };
-
-  return labels[channel] ?? channel;
-}
-
-function formatTime(value: string): string {
-  return new Intl.DateTimeFormat("es-ES", { timeStyle: "short" }).format(
-    new Date(value),
-  );
-}
-
-function formatDay(value: Date): string {
-  const text = new Intl.DateTimeFormat("es-ES", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  }).format(value);
-
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-function isSameDay(left: Date, right: Date): boolean {
-  return left.toDateString() === right.toDateString();
-}
-
-function formatAgendaDay(value: string): string {
-  const date = new Date(value);
-  const today = new Date();
-  const tomorrow = new Date(today);
-  tomorrow.setDate(today.getDate() + 1);
-
-  if (isSameDay(date, today)) {
-    return "Hoy";
-  }
-  if (isSameDay(date, tomorrow)) {
-    return "Mañana";
-  }
-
-  return new Intl.DateTimeFormat("es-ES", {
-    day: "numeric",
-    month: "short",
-    ...(date.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }),
-  }).format(date);
-}
-
-function describeDueDate(value: string | null): { text: string; late: boolean } {
-  const text = formatDate(value);
-  if (!value || !text) {
-    return { text: "Sin fecha de vencimiento", late: false };
-  }
-
-  const late = new Date(value).getTime() < Date.now();
-  return { text: `${late ? "Venció el" : "Vence el"} ${text}`, late };
 }
 
 export default function Dashboard({ onNavigate }: DashboardProps) {
@@ -300,6 +215,11 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                     {completedTasks.length === 1 ? "completada" : "completadas"}
                   </p>
                 )}
+                <div className="actions">
+                  <button type="button" onClick={() => onNavigate("tasks")}>
+                    Ver tareas
+                  </button>
+                </div>
               </>
             )}
           </section>

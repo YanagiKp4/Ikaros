@@ -3,10 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import { useAuth } from "./auth/AuthProvider";
 import Brand from "./components/Brand";
 import AuthScreen from "./features/auth/AuthScreen";
+import ResetPassword from "./features/auth/ResetPassword";
 import Dashboard from "./features/dashboard/Dashboard";
-import NewReminder from "./features/reminders/NewReminder";
+import Reminders from "./features/reminders/Reminders";
 import ConnectionCheck from "./features/settings/ConnectionCheck";
 import TelegramSettings from "./features/settings/TelegramSettings";
+import Tasks from "./features/tasks/Tasks";
 
 type AppView =
   | "dashboard"
@@ -21,19 +23,19 @@ type NavigationItem = { id: AppView; label: string };
 
 const navigationItems: NavigationItem[] = [
   { id: "dashboard", label: "Inicio" },
+  { id: "tasks", label: "Tareas" },
   { id: "reminders", label: "Recordatorios" },
   { id: "settings", label: "Configuración" },
 ];
 
 const upcomingItems: NavigationItem[] = [
-  { id: "tasks", label: "Tareas" },
   { id: "calendar", label: "Calendario" },
   { id: "notes", label: "Notas" },
   { id: "assistant", label: "Asistente IA" },
 ];
 
 function App() {
-  const { loading: authLoading, session, user, signOut } = useAuth();
+  const { loading: authLoading, session, user, recovering, signOut } = useAuth();
   const [activeView, setActiveView] = useState<AppView>("dashboard");
   const [signingOut, setSigningOut] = useState(false);
   const mountedRef = useRef(false);
@@ -82,8 +84,12 @@ function App() {
       return <Dashboard onNavigate={(view) => setActiveView(view)} />;
     }
 
+    if (activeView === "tasks") {
+      return <Tasks />;
+    }
+
     if (activeView === "reminders") {
-      return <NewReminder />;
+      return <Reminders />;
     }
 
     if (activeView === "settings") {
@@ -123,6 +129,10 @@ function App() {
 
   if (!session) {
     return <AuthScreen />;
+  }
+
+  if (recovering) {
+    return <ResetPassword />;
   }
 
   return (

@@ -7,6 +7,15 @@ export const SUPABASE_CONFIG_ERROR =
   "Supabase no está configurado. Define VITE_SUPABASE_URL y " +
   "VITE_SUPABASE_PUBLIC_KEY en el entorno del frontend.";
 
+// Se lee al cargar la página, porque Supabase limpia la URL al iniciar.
+const openingParams = new URLSearchParams(window.location.hash.slice(1));
+
+export const openedFromRecoveryLink =
+  openingParams.get("type") === "recovery" && openingParams.has("access_token");
+
+export const openedWithExpiredLink =
+  openingParams.get("error_code") === "otp_expired";
+
 let client: SupabaseClient | null = null;
 
 export function getSupabaseClient(): SupabaseClient {
