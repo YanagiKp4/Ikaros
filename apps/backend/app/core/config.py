@@ -93,6 +93,10 @@ ALLOWED_ORIGINS = [
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 TELEGRAM_BOT_USERNAME = os.getenv("TELEGRAM_BOT_USERNAME", "").lstrip("@")
+# Render define RENDER_EXTERNAL_URL. Sin una dirección pública, el worker
+# consulta los mensajes en lugar de recibirlos.
+_PUBLIC_URL = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
+TELEGRAM_WEBHOOK_URL = f"{_PUBLIC_URL}/worker/telegram" if _PUBLIC_URL else None
 
 REMINDER_WORKER_INTERVAL_SECONDS = _positive_float(
     "REMINDER_WORKER_INTERVAL_SECONDS",

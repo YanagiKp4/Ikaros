@@ -7,6 +7,7 @@ from enum import Enum
 from typing import Protocol
 from uuid import uuid4
 
+from postgrest import APIError
 from supabase import Client, create_client
 
 from apps.backend.app.core.config import (
@@ -17,6 +18,7 @@ from apps.backend.app.core.config import (
     SUPABASE_URL,
     SUPABASE_WORKER_KEY,
 )
+from apps.backend.app.services.recurrence import next_occurrence
 
 
 logger = logging.getLogger(__name__)
@@ -180,6 +182,110 @@ class ReminderProcessor:
         )
 
         return response.data
+
+    def cancel_completed_tasks(self, now: datetime):
+        """No avisa de una tarea que ya se completó."""
+        for reminder in self.get_due_reminders(now):
+            completed = (
+                self.client
+                .table("tasks")
+                .select("id")
+                .eq("id", reminder["task_id"])
+                .eq("status", "completed")
+                .execute()
+                .data
+            )
+            if completed:
+                (
+                    self.client
+                    .table("reminders")
+                    .update({"status": "cancelled"})
+                    .eq("id", reminder["id"])
+                    .eq("status", "pending")
+                    .execute()
+                )
+
+    def schedule_repeats(self, now: datetime):
+        """Crea el siguiente aviso de cada recordatorio repetido que venció.
+
+        No depende de la entrega: si un aviso falla, la serie continúa.
+        """
+        reminders = (
+            self.client
+            .table("reminders")
+            .select(
+                "id, task_id, user_id, remind_at, channel, repeat, "
+                "time_zone, repeat_day"
+            )
+            .not_.is_("repeat", "null")
+            .neq("status", "cancelled")
+            .lte("remind_at", now.isoformat())
+            .order("remind_at")
+            .limit(self.batch_size)
+            .execute()
+            .data
+        )
+
+        for reminder in reminders:
+            try:
+                self._schedule_next(reminder, now)
+            except Exception:
+                logger.exception(
+                    "Failed to schedule the next reminder reminder_id=%s",
+                    reminder["id"],
+                )
+
+    def _schedule_next(self, reminder: dict, now: datetime):
+        repeat_fields = {
+            field: reminder[field]
+            for field in ("repeat", "time_zone", "repeat_day")
+        }
+        slot = {
+            "task_id": reminder["task_id"],
+            "channel": reminder["channel"],
+            "remind_at": next_occurrence(
+                datetime.fromisoformat(reminder["remind_at"]),
+                after=now,
+                **repeat_fields,
+            ).isoformat(),
+        }
+
+        try:
+            (
+                self.client
+                .table("reminders")
+                .insert({
+                    **slot,
+                    **repeat_fields,
+                    "user_id": reminder["user_id"],
+                    "status": "pending",
+                })
+                .execute()
+            )
+        except APIError as error:
+            if error.code != "23505":
+                raise
+            # Ya hay un aviso a esa hora: la serie continúa en él.
+            (
+                self.client
+                .table("reminders")
+                .update(repeat_fields)
+                .eq("task_id", slot["task_id"])
+                .eq("channel", slot["channel"])
+                .eq("remind_at", slot["remind_at"])
+                .eq("status", "pending")
+                .execute()
+            )
+
+        # Va al final: si el proceso se corta antes, el próximo ciclo repite
+        # estos pasos y la restricción única evita el duplicado.
+        (
+            self.client
+            .table("reminders")
+            .update({"repeat": None})
+            .eq("id", reminder["id"])
+            .execute()
+        )
 
     def claim_reminder(self, reminder_id: str, now: datetime) -> str | None:
         claim_token = str(uuid4())

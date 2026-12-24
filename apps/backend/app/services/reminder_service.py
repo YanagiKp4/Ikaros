@@ -1,3 +1,6 @@
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 from fastapi import HTTPException, status
 from fastapi.encoders import jsonable_encoder
 from postgrest import APIError
@@ -14,7 +17,7 @@ from apps.backend.app.services.telegram_service import get_telegram_status
 
 
 PUBLIC_REMINDER_COLUMNS = (
-    "id, task_id, user_id, remind_at, status, channel, "
+    "id, task_id, user_id, remind_at, status, channel, repeat, time_zone, "
     "created_at, updated_at"
 )
 
@@ -116,6 +119,18 @@ def _validate_channel(client: Client, channel: str | None, user_id: str):
         )
 
 
+def _set_repeat_fields(data: dict, remind_at: str):
+    """Completa los campos que dependen de la hora y de la repetición."""
+    if data.get("repeat") is None:
+        data.update(repeat=None, time_zone=None, repeat_day=None)
+        return
+
+    local = datetime.fromisoformat(remind_at).astimezone(
+        ZoneInfo(data["time_zone"])
+    )
+    data["repeat_day"] = local.day
+
+
 def create_reminder(
     client: Client,
     reminder: ReminderCreate,
@@ -126,6 +141,7 @@ def create_reminder(
     _validate_channel(client, data["channel"], user_id)
     data["user_id"] = user_id
     data["status"] = ReminderStatus.pending.value
+    _set_repeat_fields(data, data["remind_at"])
 
     try:
         response = (
@@ -160,6 +176,7 @@ def create_reminder_for_task(
     data["task_id"] = task_id
     data["user_id"] = user_id
     data["status"] = ReminderStatus.pending.value
+    _set_repeat_fields(data, data["remind_at"])
 
     try:
         response = (
@@ -199,6 +216,12 @@ def update_reminder(
         )
 
     _validate_channel(client, data.get("channel"), user_id)
+
+    if data.keys() & {"remind_at", "repeat", "time_zone"}:
+        current = get_reminder_by_id(client, reminder_id, user_id)
+        for field in ("repeat", "time_zone"):
+            data.setdefault(field, current.get(field))
+        _set_repeat_fields(data, data.get("remind_at", current["remind_at"]))
 
     try:
         response = (
