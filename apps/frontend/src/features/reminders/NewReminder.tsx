@@ -54,9 +54,11 @@ export default function NewReminder() {
   }
 
   return (
-    <section className="dashboard-section" aria-labelledby="new-reminder-title">
-      <h2 id="new-reminder-title">Nuevo recordatorio</h2>
-      <form className="reminder-form" onSubmit={handleSubmit}>
+    <section className="page page-narrow" aria-labelledby="new-reminder-title">
+      <header className="page-header">
+        <h1 id="new-reminder-title">Nuevo recordatorio</h1>
+      </header>
+      <form className="form" onSubmit={handleSubmit}>
         <label>
           Qué debo recordarte
           <input
@@ -89,12 +91,12 @@ export default function NewReminder() {
             <option value="in_app">En la aplicación</option>
           </select>
         </label>
-        <button type="submit" disabled={busy}>
+        <button type="submit" className="button-primary" disabled={busy}>
           {busy ? "Creando..." : "Crear recordatorio"}
         </button>
       </form>
-      {message && <p role="status">{message}</p>}
-      {error && <p className="dashboard-error" role="alert">{error}</p>}
+      {message && <p className="notice" role="status">{message}</p>}
+      {error && <p className="notice notice-error" role="alert">{error}</p>}
     </section>
   );
 }

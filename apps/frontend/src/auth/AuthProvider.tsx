@@ -146,7 +146,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider value={value}>
-      {error && <p role="alert">{error}</p>}
+      {error && <p className="app-alert" role="alert">{error}</p>}
       {children}
     </AuthContext.Provider>
   );
