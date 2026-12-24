@@ -20,7 +20,12 @@ GitHub conecta con el rol `ikaros_backup`, que solo puede leer.
 
 ## Activación
 
-Requiere que la migración `add_backup_role` ya esté aplicada.
+Requiere que la migración `add_backup_role` ya esté aplicada y que Jack tenga la clave
+privada `clave-respaldo-ikaros.txt`, con una segunda copia fuera de su PC. Esa clave se
+creó el 2026-12-24. Para cambiarla, instala
+[age](https://github.com/FiloSottile/age) 1.3 o posterior, crea otra con
+`age-keygen -pq -o clave-nueva.txt` y reemplaza `scripts/backup/public-key.txt`. La
+clave vieja sigue haciendo falta para abrir los respaldos anteriores.
 
 1. Abre el [SQL Editor de Supabase](https://supabase.com/dashboard/project/uimyangvflybpoexeikb/sql/new),
    pega esto y pulsa **Run**. Crea una contraseña al azar y la muestra una sola vez:
