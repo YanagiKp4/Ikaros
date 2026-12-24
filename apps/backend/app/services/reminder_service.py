@@ -206,6 +206,53 @@ def update_reminder(
     return response.data[0]
 
 
+def cancel_reminder(client: Client, reminder_id: str, user_id: str):
+    payload = {
+        "status": ReminderStatus.cancelled.value,
+        "lease_expires_at": None,
+    }
+
+    try:
+        response = (
+            client
+            .table("reminders")
+            .update(payload)
+            .eq("id", reminder_id)
+            .eq("user_id", user_id)
+            .eq("status", ReminderStatus.pending.value)
+            .select(PUBLIC_REMINDER_COLUMNS)
+            .execute()
+        )
+    except APIError as error:
+        _raise_database_error(error)
+
+    if len(response.data) == 1:
+        return response.data[0]
+
+    try:
+        response = (
+            client
+            .table("reminders")
+            .update(payload)
+            .eq("id", reminder_id)
+            .eq("user_id", user_id)
+            .eq("status", ReminderStatus.processing.value)
+            .is_("delivery_started_at", "null")
+            .select(PUBLIC_REMINDER_COLUMNS)
+            .execute()
+        )
+    except APIError as error:
+        _raise_database_error(error)
+
+    if len(response.data) == 1:
+        return response.data[0]
+
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="El recordatorio ya inició la entrega o no puede cancelarse",
+    )
+
+
 def delete_reminder(client: Client, reminder_id: str, user_id: str):
     try:
         response = (

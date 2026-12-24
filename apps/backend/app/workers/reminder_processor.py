@@ -42,6 +42,15 @@ class DeliveryResult:
     failure_class: DeliveryFailureClass | None = None
     error_code: str | None = None
 
+    def __post_init__(self):
+        if (
+            self.outcome == DeliveryOutcome.failed
+            and self.failure_class is None
+        ):
+            raise ValueError(
+                "A failed delivery result requires a failure_class"
+            )
+
     @classmethod
     def confirmed_result(cls):
         return cls(outcome=DeliveryOutcome.confirmed)
@@ -49,7 +58,7 @@ class DeliveryResult:
     @classmethod
     def failed_result(
         cls,
-        failure_class: DeliveryFailureClass | None = None,
+        failure_class: DeliveryFailureClass,
         error_code: str | None = None,
     ):
         return cls(
@@ -275,13 +284,33 @@ class ReminderProcessor:
             .execute()
         )
 
-        if not response.data:
+        if len(response.data) != 1:
             raise RuntimeError(
                 "Reminder delivery outcome was not persisted "
                 f"reminder_id={reminder_id}"
             )
 
         return True
+
+    def mark_delivery_started(
+        self,
+        reminder_id: str,
+        claim_token: str,
+        started_at: datetime,
+    ) -> bool:
+        response = (
+            self.client
+            .table("reminders")
+            .update({"delivery_started_at": started_at.isoformat()})
+            .eq("id", reminder_id)
+            .eq("status", "processing")
+            .eq("claim_token", claim_token)
+            .is_("delivery_started_at", "null")
+            .select("id")
+            .execute()
+        )
+
+        return len(response.data) == 1
 
     def get_retryable_reminders(self, now: datetime):
         return (
@@ -326,6 +355,7 @@ class ReminderProcessor:
                 "delivery_result_at": None,
                 "delivery_failure_class": None,
                 "delivery_error_code": None,
+                "terminal_reason": None,
             })
             .eq("id", reminder["id"])
             .eq("status", "failed")
@@ -351,7 +381,10 @@ class ReminderProcessor:
         reminders = (
             self.client
             .table("reminders")
-            .select("id, status, claim_token, delivery_outcome")
+            .select(
+                "id, status, claim_token, delivery_outcome, "
+                "delivery_started_at"
+            )
             .eq("status", "processing")
             .lte("lease_expires_at", now.isoformat())
             .limit(self.batch_size)
@@ -367,26 +400,60 @@ class ReminderProcessor:
 
             new_claim_token = str(uuid4())
             outcome = reminder.get("delivery_outcome")
-            lease_expires_at = (
-                None
-                if outcome in {None, DeliveryOutcome.unknown.value}
-                else self.lease_expiry(now)
-            )
-            response = (
+            delivery_started_at = reminder.get("delivery_started_at")
+            if outcome is None and delivery_started_at is None:
+                recovery_payload = {
+                    "status": "pending",
+                    "claim_token": None,
+                    "lease_expires_at": None,
+                }
+            elif outcome is None:
+                recovery_payload = {
+                    "claim_token": new_claim_token,
+                    "lease_expires_at": None,
+                    "delivery_outcome": DeliveryOutcome.unknown.value,
+                    "delivery_result_at": now.isoformat(),
+                }
+            else:
+                recovery_payload = {
+                    "claim_token": new_claim_token,
+                    "lease_expires_at": (
+                        None
+                        if outcome == DeliveryOutcome.unknown.value
+                        else self.lease_expiry(now)
+                    ),
+                }
+
+            recovery_query = (
                 self.client
                 .table("reminders")
-                .update({
-                    "claim_token": new_claim_token,
-                    "lease_expires_at": lease_expires_at,
-                })
+                .update(recovery_payload)
                 .eq("id", reminder["id"])
                 .eq("status", "processing")
                 .eq("claim_token", old_claim_token)
                 .lte("lease_expires_at", now.isoformat())
+            )
+            if outcome is None:
+                recovery_query = recovery_query.is_(
+                    "delivery_outcome",
+                    "null",
+                )
+            if delivery_started_at is None:
+                recovery_query = recovery_query.is_(
+                    "delivery_started_at",
+                    "null",
+                )
+            elif outcome is None:
+                recovery_query = recovery_query.not_.is_(
+                    "delivery_started_at",
+                    "null",
+                )
+            response = (
+                recovery_query
                 .select("id, claim_token, lease_expires_at")
                 .execute()
             )
-            if response.data:
+            if len(response.data) == 1:
                 recovered_count += 1
 
         return recovered_count
@@ -397,6 +464,11 @@ class ReminderProcessor:
         retry_count: int,
         result_at: datetime,
     ) -> dict:
+        if result.failure_class is None:
+            raise ValueError(
+                "A failed delivery result requires a failure_class"
+            )
+
         if result.failure_class != DeliveryFailureClass.retryable:
             return {
                 "next_retry_at": None,
@@ -406,13 +478,19 @@ class ReminderProcessor:
                     else None
                 ),
                 "delivery_error_code": result.error_code,
+                "terminal_reason": (
+                    "permanent_failure"
+                    if result.failure_class == DeliveryFailureClass.permanent
+                    else None
+                ),
             }
 
         if retry_count >= REMINDER_MAX_RETRIES:
             return {
                 "next_retry_at": None,
-                "delivery_failure_class": DeliveryFailureClass.permanent.value,
+                "delivery_failure_class": DeliveryFailureClass.retryable.value,
                 "delivery_error_code": "max_retries_exceeded",
+                "terminal_reason": "retry_exhausted",
             }
 
         delay = calculate_retry_delay(retry_count)
@@ -422,6 +500,7 @@ class ReminderProcessor:
             ).isoformat(),
             "delivery_failure_class": DeliveryFailureClass.retryable.value,
             "delivery_error_code": result.error_code,
+            "terminal_reason": None,
         }
 
     def _complete_delivery_result(
@@ -432,6 +511,18 @@ class ReminderProcessor:
         retry_count: int,
         is_retry: bool = False,
     ) -> bool:
+        if (
+            result.outcome == DeliveryOutcome.failed
+            and result.failure_class is None
+        ):
+            logger.error(
+                "Unclassified failed delivery outcome reminder_id=%s",
+                reminder_id,
+            )
+            result = DeliveryResult.unknown_result(
+                "unclassified_failure"
+            )
+
         result_at = datetime.now(timezone.utc)
 
         if result.outcome == DeliveryOutcome.confirmed and is_retry:
@@ -439,12 +530,14 @@ class ReminderProcessor:
                 "next_retry_at": None,
                 "delivery_failure_class": None,
                 "delivery_error_code": None,
+                "terminal_reason": None,
             }
         elif result.outcome == DeliveryOutcome.unknown and is_retry:
             retry_metadata = {
                 "next_retry_at": None,
                 "delivery_failure_class": None,
                 "delivery_error_code": result.error_code,
+                "terminal_reason": None,
             }
         elif (
             result.outcome == DeliveryOutcome.failed
@@ -507,17 +600,13 @@ class ReminderProcessor:
                 continue
 
             retry_count = reminder["retry_count"] + 1
-            try:
-                result = self._deliver_with_lease_heartbeat(
-                    reminder,
-                    claim_token,
-                )
-            except Exception:
-                logger.exception(
-                    "Retry processing failed reminder_id=%s",
-                    reminder["id"],
-                )
-                result = DeliveryResult.unknown_result()
+            result = self._deliver_with_lease_heartbeat(
+                reminder,
+                claim_token,
+            )
+
+            if result is None:
+                continue
 
             if self._complete_delivery_result(
                 reminder["id"],
@@ -534,8 +623,9 @@ class ReminderProcessor:
         self,
         reminder: dict,
         claim_token: str,
-    ) -> DeliveryResult:
+    ) -> DeliveryResult | None:
         stop_heartbeat = Event()
+        lease_lost = Event()
 
         def heartbeat():
             while not stop_heartbeat.wait(
@@ -552,6 +642,7 @@ class ReminderProcessor:
                         "Failed to renew reminder lease reminder_id=%s",
                         reminder["id"],
                     )
+                    lease_lost.set()
                     return
 
                 if not renewed:
@@ -559,12 +650,46 @@ class ReminderProcessor:
                         "Reminder lease was lost reminder_id=%s",
                         reminder["id"],
                     )
+                    lease_lost.set()
                     return
 
         heartbeat_thread = Thread(target=heartbeat, daemon=True)
         heartbeat_thread.start()
         try:
-            return self.process_reminder(reminder)
+            if lease_lost.is_set():
+                return None
+
+            started = self.mark_delivery_started(
+                reminder["id"],
+                claim_token,
+                datetime.now(timezone.utc),
+            )
+            if not started or lease_lost.is_set():
+                logger.warning(
+                    "Reminder delivery was not authorized reminder_id=%s",
+                    reminder["id"],
+                )
+                return None
+
+            try:
+                raw_result = self.delivery.deliver(
+                    reminder,
+                    self.delivery_key(reminder),
+                )
+            except Exception as error:
+                logger.exception(
+                    "Delivery adapter raised an exception reminder_id=%s",
+                    reminder["id"],
+                )
+                raw_result = error
+            result = self.classify_delivery_result(raw_result)
+            if lease_lost.is_set():
+                logger.warning(
+                    "Reminder delivery lost its lease reminder_id=%s",
+                    reminder["id"],
+                )
+                return None
+            return result
         finally:
             stop_heartbeat.set()
             heartbeat_thread.join(timeout=1)
@@ -628,38 +753,29 @@ class ReminderProcessor:
         if outcome is True:
             return DeliveryResult.confirmed_result()
         if outcome is False:
-            return DeliveryResult.failed_result()
+            return DeliveryResult.unknown_result("unclassified_failure")
         if isinstance(outcome, DeliveryOutcome):
             return DeliveryResult(outcome=outcome)
         return DeliveryResult(outcome=DeliveryOutcome(outcome))
 
-    def process_reminder(self, reminder: dict) -> DeliveryResult:
-        try:
-            result = self.delivery.deliver(
-                reminder,
-                self.delivery_key(reminder),
-            )
-        except RetryableDeliveryError as error:
+    def classify_delivery_result(self, outcome) -> DeliveryResult:
+        if isinstance(outcome, RetryableDeliveryError):
             return DeliveryResult.failed_result(
                 DeliveryFailureClass.retryable,
-                error.error_code,
+                outcome.error_code,
             )
-        except PermanentDeliveryError as error:
+        if isinstance(outcome, PermanentDeliveryError):
             return DeliveryResult.failed_result(
                 DeliveryFailureClass.permanent,
-                error.error_code,
+                outcome.error_code,
             )
-        except UnknownDeliveryResultError as error:
-            return DeliveryResult.unknown_result(error.error_code)
-        except Exception:
-            logger.exception(
-                "Delivery adapter raised an unclassified exception "
-                "reminder_id=%s",
-                reminder["id"],
-            )
+        if isinstance(outcome, UnknownDeliveryResultError):
+            return DeliveryResult.unknown_result(outcome.error_code)
+        if isinstance(outcome, Exception):
             return DeliveryResult.unknown_result()
-
-        return self._normalize_delivery_result(result)
+        if outcome is False:
+            return DeliveryResult.unknown_result("unclassified_failure")
+        return self._normalize_delivery_result(outcome)
 
     def process_due_reminders(self, now: datetime | None = None) -> int:
         current_time = now or datetime.now(timezone.utc)
@@ -694,17 +810,13 @@ class ReminderProcessor:
 
             logger.info("Reminder claimed reminder_id=%s", reminder_id)
 
-            try:
-                delivery_result = self._deliver_with_lease_heartbeat(
-                    reminder,
-                    claimed,
-                )
-            except Exception:
-                logger.exception(
-                    "Reminder processing failed reminder_id=%s",
-                    reminder_id
-                )
-                delivery_result = DeliveryResult.unknown_result()
+            delivery_result = self._deliver_with_lease_heartbeat(
+                reminder,
+                claimed,
+            )
+
+            if delivery_result is None:
+                continue
 
             try:
                 processed = self._complete_delivery_result(

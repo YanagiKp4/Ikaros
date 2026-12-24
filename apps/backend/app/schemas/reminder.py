@@ -1,6 +1,5 @@
 from datetime import datetime
 from enum import Enum
-from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
@@ -40,7 +39,6 @@ class ReminderUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     remind_at: datetime = None
-    status: Literal["cancelled"] = None
     channel: ReminderChannel = None
 
 
