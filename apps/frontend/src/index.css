@@ -205,6 +205,11 @@ textarea:hover {
   border-color: var(--mist);
 }
 
+input::placeholder {
+  color: var(--mist);
+  opacity: 1;
+}
+
 select option {
   background: var(--sky);
 }
@@ -466,6 +471,40 @@ input[type="checkbox"]:checked::before {
   gap: 2.25rem;
 }
 
+/* Notas */
+
+.note-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.note-open {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  text-align: left;
+}
+
+.note-open:hover:not(:disabled) {
+  background: transparent;
+  color: var(--wax);
+}
+
+.note-preview {
+  display: -webkit-box;
+  overflow: hidden;
+  max-width: 70ch;
+  white-space: pre-line;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.note-editor {
+  min-height: 14rem;
+  max-height: 70vh;
+  field-sizing: content;
+}
+
 /* Arco del día */
 
 .day-arc-sky {
@@ -718,6 +757,14 @@ small.is-late {
 }
 
 @media (max-width: 800px) {
+  .note-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .note-row .row-actions {
+    grid-column: 1;
+  }
+
   .row-actions {
     grid-column: 2 / -1;
     justify-content: start;
