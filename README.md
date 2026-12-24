@@ -1,8 +1,7 @@
 # IKAROS
 
-IKAROS es actualmente un backend para autenticacion, perfiles, tareas y
-recordatorios. Su proposito es proporcionar una API HTTP protegida y persistir
-los datos mediante Supabase.
+IKAROS gestiona autenticacion, perfiles, tareas y recordatorios. Su backend
+proporciona una API HTTP protegida y persiste los datos mediante Supabase.
 
 Tecnologias actuales:
 
@@ -24,9 +23,12 @@ El backend actual incluye:
 - Tareas con operaciones de consulta, creacion, actualizacion y eliminacion.
 - Reminders con operaciones de consulta, creacion, actualizacion y eliminacion.
 - Un reminder worker independiente que procesa reminders vencidos por lotes.
+- Entrega de reminders por Telegram y vinculacion de la cuenta mediante un enlace.
+- Un frontend React en `apps/frontend` con sesion, Dashboard, creacion de
+  recordatorios y vinculacion de Telegram.
 - Una suite de tests para autenticacion, tareas, reminders, schemas, routers y worker.
 
-Calendar, IA, Memory, WhatsApp, Android e iOS no estan implementados actualmente.
+Calendar, IA, Memory, email, push, WhatsApp, Android e iOS no estan implementados actualmente.
 
 ## Arquitectura actual
 
@@ -96,6 +98,8 @@ valores reales en el repositorio.
 - `SUPABASE_URL`: URL del proyecto Supabase.
 - `SUPABASE_PUBLIC_KEY`: clave publica usada por las operaciones normales.
 - `SUPABASE_WORKER_KEY`: clave privilegiada usada exclusivamente por el worker.
+- `TELEGRAM_BOT_TOKEN`: token del bot, usado exclusivamente por el worker.
+- `TELEGRAM_BOT_USERNAME`: nombre del bot, usado por la API para crear el enlace.
 - `REMINDER_WORKER_INTERVAL_SECONDS`: intervalo positivo entre ciclos del worker.
 - `REMINDER_WORKER_BATCH_SIZE`: cantidad positiva maxima de reminders por ciclo.
 
@@ -107,6 +111,29 @@ configuracion.
 
 El esquema se versiona en `supabase/migrations`. Todo cambio de tablas, permisos o
 policies se agrega como una migracion nueva; las ya aplicadas no se editan.
+
+## Telegram
+
+1. En Telegram, abre [@BotFather](https://t.me/BotFather), envia `/newbot` y sigue
+   los pasos.
+2. Copia el token y el nombre del bot en `.env`. El token no debe ir a Git ni a
+   ningun chat.
+3. Inicia la API, el worker y el frontend.
+4. En Configuracion, pulsa "Vincular Telegram", abre el enlace y pulsa Iniciar.
+
+El worker lee los mensajes del bot en cada ciclo, asi que solo debe haber un worker
+en ejecucion por bot.
+
+## Ejecucion del frontend
+
+Requiere Node.js. Crea `apps/frontend/.env.local` a partir de
+`.env.local.example` y ejecuta:
+
+```powershell
+cd apps/frontend
+npm ci
+npm run dev
+```
 
 ## Ejecucion del backend
 

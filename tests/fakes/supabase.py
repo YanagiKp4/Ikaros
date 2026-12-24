@@ -79,6 +79,11 @@ class FakeQuery:
         self.payload = deepcopy(payload)
         return self
 
+    def upsert(self, payload):
+        self.operation = "upsert"
+        self.payload = deepcopy(payload)
+        return self
+
     def update(self, payload):
         self.operation = "update"
         self.payload = deepcopy(payload)
@@ -142,6 +147,14 @@ class FakeQuery:
                 row.setdefault("updated_at", now)
                 rows.append(row)
                 result.append(deepcopy(row))
+        elif self.operation == "upsert":
+            # Las tablas que usan upsert tienen user_id como clave primaria.
+            rows[:] = [
+                row for row in rows
+                if row["user_id"] != self.payload["user_id"]
+            ]
+            rows.append(deepcopy(self.payload))
+            result = [deepcopy(self.payload)]
         elif self.operation == "update":
             result = []
             for row in rows:

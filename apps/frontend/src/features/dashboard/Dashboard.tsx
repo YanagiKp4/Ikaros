@@ -15,7 +15,7 @@ type Reminder = {
   task_id: string;
   remind_at: string;
   status: "pending" | "processing" | "sent" | "failed" | "cancelled" | string;
-  channel: "in_app" | "email" | "whatsapp" | "push" | string;
+  channel: "in_app" | "email" | "whatsapp" | "push" | "telegram" | string;
 };
 
 type DashboardProps = {
@@ -52,6 +52,7 @@ function formatChannel(channel: Reminder["channel"]): string {
     email: "Email",
     whatsapp: "WhatsApp",
     push: "Push",
+    telegram: "Telegram",
   };
 
   return labels[channel] ?? channel;

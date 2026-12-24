@@ -4,11 +4,13 @@ from postgrest import APIError
 from supabase import Client
 
 from apps.backend.app.schemas.reminder import (
+    ReminderChannel,
     ReminderCreate,
     ReminderStatus,
     ReminderUpdate,
     TaskReminderCreate,
 )
+from apps.backend.app.services.telegram_service import get_telegram_status
 
 
 PUBLIC_REMINDER_COLUMNS = (
@@ -103,6 +105,17 @@ def _validate_task_ownership(client: Client, task_id: str, user_id: str):
         )
 
 
+def _validate_channel(client: Client, channel: str | None, user_id: str):
+    if channel != ReminderChannel.telegram.value:
+        return
+
+    if not get_telegram_status(client, user_id)["linked"]:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Vincula tu cuenta de Telegram antes de usar este canal"
+        )
+
+
 def create_reminder(
     client: Client,
     reminder: ReminderCreate,
@@ -110,6 +123,7 @@ def create_reminder(
 ):
     data = jsonable_encoder(reminder)
     _validate_task_ownership(client, data["task_id"], user_id)
+    _validate_channel(client, data["channel"], user_id)
     data["user_id"] = user_id
     data["status"] = ReminderStatus.pending.value
 
@@ -142,6 +156,7 @@ def create_reminder_for_task(
     _validate_task_ownership(client, task_id, user_id)
 
     data = jsonable_encoder(reminder)
+    _validate_channel(client, data["channel"], user_id)
     data["task_id"] = task_id
     data["user_id"] = user_id
     data["status"] = ReminderStatus.pending.value
@@ -182,6 +197,8 @@ def update_reminder(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Debe proporcionarse al menos un campo para actualizar"
         )
+
+    _validate_channel(client, data.get("channel"), user_id)
 
     try:
         response = (

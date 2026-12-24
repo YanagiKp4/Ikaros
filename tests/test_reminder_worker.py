@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from threading import Event
+from threading import Event, current_thread
 from unittest.mock import Mock
 
 import pytest
@@ -12,7 +12,6 @@ from apps.backend.app.workers.reminder_processor import (
     PermanentDeliveryError,
     ReminderProcessor,
     RetryableDeliveryError,
-    SimulatedDelivery,
     UnknownDeliveryResultError,
     calculate_retry_delay,
 )
@@ -218,12 +217,17 @@ def test_heartbeat_loss_before_start_blocks_delivery(
         delivery=delivery,
     )
 
+    heartbeat_threads = []
+
     def lose_lease(*args, **kwargs):
+        heartbeat_threads.append(current_thread())
         renewal_attempted.set()
         return False
 
     def mark_after_renewal(*args, **kwargs):
         assert renewal_attempted.wait(timeout=1)
+        # El hilo termina despues de registrar la perdida del lease.
+        heartbeat_threads[0].join(timeout=1)
         return True
 
     processor.renew_lease = Mock(side_effect=lose_lease)

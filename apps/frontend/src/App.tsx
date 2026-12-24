@@ -16,6 +16,8 @@ import {
   SUPABASE_CONFIG_ERROR,
 } from "./lib/supabase";
 import Dashboard from "./features/dashboard/Dashboard";
+import NewReminder from "./features/reminders/NewReminder";
+import TelegramSettings from "./features/settings/TelegramSettings";
 
 type HealthState =
   | { status: "idle" }
@@ -368,6 +370,14 @@ function App() {
   function renderModuleView() {
     if (activeView === "dashboard") {
       return <Dashboard onNavigate={(view) => setActiveView(view)} />;
+    }
+
+    if (activeView === "reminders") {
+      return <NewReminder />;
+    }
+
+    if (activeView === "settings") {
+      return <TelegramSettings />;
     }
 
     const view = navigationItems.find((item) => item.id === activeView);
