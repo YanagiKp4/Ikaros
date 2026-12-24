@@ -67,6 +67,7 @@ class FakeQuery:
         self.order_field = None
         self.order_desc = False
         self.limit_value = None
+        self._negate_next_filter = False
 
     def select(self, columns="*"):
         if self.operation is None:
@@ -75,6 +76,11 @@ class FakeQuery:
 
     def insert(self, payload):
         self.operation = "insert"
+        self.payload = deepcopy(payload)
+        return self
+
+    def upsert(self, payload):
+        self.operation = "upsert"
         self.payload = deepcopy(payload)
         return self
 
@@ -93,6 +99,21 @@ class FakeQuery:
 
     def lte(self, field, value):
         self.filters.append(("lte", field, value))
+        return self
+
+    def gt(self, field, value):
+        self.filters.append(("gt", field, value))
+        return self
+
+    def is_(self, field, value):
+        operator = "not_is" if self._negate_next_filter else "is"
+        self.filters.append((operator, field, value))
+        self._negate_next_filter = False
+        return self
+
+    @property
+    def not_(self):
+        self._negate_next_filter = True
         return self
 
     def order(self, field, desc=False):
@@ -126,6 +147,14 @@ class FakeQuery:
                 row.setdefault("updated_at", now)
                 rows.append(row)
                 result.append(deepcopy(row))
+        elif self.operation == "upsert":
+            # Las tablas que usan upsert tienen user_id como clave primaria.
+            rows[:] = [
+                row for row in rows
+                if row["user_id"] != self.payload["user_id"]
+            ]
+            rows.append(deepcopy(self.payload))
+            result = [deepcopy(self.payload)]
         elif self.operation == "update":
             result = []
             for row in rows:
@@ -172,6 +201,18 @@ class FakeQuery:
             if operator == "lte" and self._compare(row_value, value) > 0:
                 return False
             if operator == "lte" and row_value is None:
+                return False
+            if operator == "gt" and row_value is None:
+                return False
+            if operator == "gt" and self._compare(row_value, value) <= 0:
+                return False
+            if operator == "is" and value == "null" and row_value is not None:
+                return False
+            if (
+                operator == "not_is"
+                and value == "null"
+                and row_value is None
+            ):
                 return False
         return True
 

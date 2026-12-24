@@ -1,0 +1,796 @@
+/* Ikaros: el mar color vino de Homero, la cera de las alas y el arco del sol. */
+:root {
+  color-scheme: dark;
+
+  --sea: #1a111f;
+  --deep: #120b16;
+  --sky: #2d1d35;
+  --raised: #35243c;
+  --line: #45334c;
+  --control-line: #7d6986;
+  --feather: #f1e8e4;
+  --mist: #b5a4b6;
+  --wax: #e9c48a;
+  --wax-bright: #f4d7a6;
+  --coral: #f29a88;
+
+  --display: "Marcellus", Georgia, serif;
+  --body: "Alegreya Sans", "Segoe UI", sans-serif;
+
+  font-family: var(--body);
+  font-size: 112.5%;
+  line-height: 1.45;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--feather);
+  background: var(--sea);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+}
+
+p,
+h1,
+h2,
+ul,
+figure {
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+h1,
+h2 {
+  font-family: var(--display);
+  font-weight: 400;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(1.9rem, 1.4rem + 2vw, 2.75rem);
+  line-height: 1.1;
+}
+
+h2 {
+  font-size: 1.35rem;
+  line-height: 1.2;
+}
+
+strong {
+  font-weight: 500;
+}
+
+small {
+  font-size: 0.89rem;
+  color: var(--mist);
+}
+
+a {
+  color: var(--wax);
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  color: var(--wax-bright);
+}
+
+:focus-visible {
+  outline: 2px solid var(--wax);
+  outline-offset: 2px;
+}
+
+.muted,
+.empty,
+.tally {
+  color: var(--mist);
+}
+
+/* Controles */
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  min-height: 2.6rem;
+  padding: 0.4rem 1.1rem;
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+  background: transparent;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms, border-color 120ms, color 120ms;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--mist);
+  background: var(--raised);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.button-primary {
+  border-color: var(--wax);
+  background: var(--wax);
+  color: var(--deep);
+  font-weight: 700;
+}
+
+.button-primary:hover:not(:disabled) {
+  border-color: var(--wax-bright);
+  background: var(--wax-bright);
+}
+
+.button-quiet {
+  border-color: transparent;
+  color: var(--mist);
+}
+
+.button-quiet:hover:not(:disabled) {
+  border-color: transparent;
+  color: var(--feather);
+}
+
+.button-danger {
+  border-color: var(--coral);
+  color: var(--coral);
+}
+
+.form,
+.form label {
+  display: grid;
+}
+
+.form {
+  gap: 1.25rem;
+}
+
+.form label {
+  gap: 0.4rem;
+  color: var(--mist);
+}
+
+.form > button {
+  margin-top: 0.5rem;
+}
+
+.form-panel {
+  padding: 1.25rem;
+  border-radius: 14px;
+  background: var(--sky);
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 1.25rem;
+}
+
+textarea {
+  resize: vertical;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  min-height: 2.9rem;
+  padding: 0.5rem 0.8rem;
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+  background: var(--deep);
+  color: var(--feather);
+}
+
+input:hover,
+select:hover,
+textarea:hover {
+  border-color: var(--mist);
+}
+
+select option {
+  background: var(--sky);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.notice,
+.app-alert {
+  padding: 0.65rem 0.9rem;
+  border-radius: 6px;
+  background: var(--raised);
+}
+
+.notice-error,
+.app-alert {
+  background: #3a1d24;
+  color: var(--coral);
+}
+
+.app-alert {
+  border-radius: 0;
+  text-align: center;
+}
+
+/* Marca */
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-family: var(--display);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.brand svg {
+  width: 1.8rem;
+  fill: none;
+  stroke: var(--feather);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.brand circle {
+  fill: var(--wax);
+  stroke: none;
+}
+
+/* Estructura */
+
+.app-shell {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.app-sidebar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2.25rem;
+  height: 100vh;
+  padding: 2rem 1rem 1.25rem;
+  overflow-y: auto;
+  background: var(--deep);
+}
+
+.app-sidebar .brand {
+  padding-left: 0.75rem;
+}
+
+.app-nav {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.app-nav button {
+  padding: 0.4rem 0.75rem;
+  border-color: transparent;
+  color: var(--mist);
+  text-align: left;
+}
+
+.app-nav button:hover {
+  border-color: transparent;
+  color: var(--feather);
+}
+
+.app-nav button[aria-current="page"] {
+  background: var(--raised);
+  color: var(--wax);
+}
+
+.app-nav-heading {
+  margin-top: 1.5rem;
+  padding: 0 0.75rem 0.25rem;
+  color: var(--mist);
+  font-size: 0.89rem;
+}
+
+.app-account {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: auto;
+}
+
+.app-account p {
+  overflow: hidden;
+  padding: 0 0.75rem;
+  color: var(--mist);
+  font-size: 0.89rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-account button {
+  padding: 0.4rem 0.75rem;
+  color: var(--feather);
+  text-align: left;
+}
+
+.app-content {
+  padding: clamp(1.25rem, 4vw, 3.25rem);
+}
+
+.app-loading {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  min-height: 100vh;
+}
+
+.page {
+  display: grid;
+  gap: 2.25rem;
+  max-width: 68rem;
+  margin: 0 auto;
+}
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+}
+
+.page-header .muted {
+  margin-top: 0.5rem;
+}
+
+.stack {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+}
+
+/* Listas con acciones */
+
+.rows > li {
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.35rem 1rem;
+}
+
+.row-text {
+  overflow-wrap: anywhere;
+}
+
+.row-time {
+  width: 4.5rem;
+}
+
+.row-actions,
+.row-edit,
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.row-actions {
+  justify-content: end;
+  margin: -0.5rem -0.7rem -0.5rem 0;
+}
+
+.row-edit,
+.reminders-lists .row-actions {
+  grid-column: 2 / -1;
+  justify-content: start;
+}
+
+.reminders-lists .row-actions {
+  margin: 0 0 -0.4rem -0.7rem;
+}
+
+.row-edit input {
+  flex: 1 1 13rem;
+  width: auto;
+}
+
+.row-actions button {
+  padding: 0.4rem 0.7rem;
+}
+
+.is-done strong {
+  color: var(--mist);
+  text-decoration: line-through;
+}
+
+input[type="checkbox"] {
+  display: grid;
+  place-content: center;
+  width: 1.35rem;
+  min-height: 0;
+  height: 1.35rem;
+  margin: 0.05rem 0 0;
+  padding: 0;
+  appearance: none;
+  cursor: pointer;
+}
+
+input[type="checkbox"]:checked {
+  border-color: var(--wax);
+  background: var(--wax);
+}
+
+input[type="checkbox"]:checked::before {
+  content: "";
+  width: 0.35rem;
+  height: 0.7rem;
+  border: solid var(--deep);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-0.08rem) rotate(45deg);
+}
+
+.reminders-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 2.5rem clamp(2rem, 5vw, 4.5rem);
+}
+
+.reminders-lists {
+  display: grid;
+  align-content: start;
+  gap: 2.25rem;
+}
+
+/* Arco del día */
+
+.day-arc-sky {
+  position: relative;
+  height: clamp(11rem, 24vw, 17rem);
+  overflow: hidden;
+  border-radius: 14px;
+  background: linear-gradient(var(--sky) 50%, var(--deep) 50%);
+}
+
+.day-arc-sky svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.day-arc-path,
+.day-arc-flown {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.day-arc-path {
+  stroke: #7d6986;
+  stroke-width: 1.5;
+}
+
+.day-arc-flown {
+  stroke: var(--wax);
+  stroke-width: 2;
+  animation: fly 900ms ease-out;
+}
+
+@keyframes fly {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+.day-arc-mark,
+.day-arc-sun {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.day-arc-mark::before,
+.day-arc-sun::before {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.day-arc-mark::before {
+  width: 0.8rem;
+  height: 0.8rem;
+  border: 2px solid var(--feather);
+  background: var(--sea);
+}
+
+.day-arc-sun::before {
+  width: 1.5rem;
+  height: 1.5rem;
+  background: var(--wax);
+  box-shadow: 0 0 2.5rem 0.4rem rgb(233 196 138 / 45%);
+}
+
+.day-arc-sun.is-night::before {
+  width: 1.1rem;
+  height: 1.1rem;
+  box-shadow: 0 0 1.5rem 0.1rem rgb(233 196 138 / 25%);
+}
+
+.day-arc-label {
+  position: absolute;
+  bottom: 1.1rem;
+  left: 0;
+  width: max-content;
+  max-width: min(14rem, 40vw);
+  overflow: hidden;
+  color: var(--wax);
+  font-weight: 500;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.day-arc-label.is-below {
+  top: 0.8rem;
+  bottom: auto;
+  color: var(--feather);
+}
+
+.day-arc-hours {
+  position: relative;
+  height: 1.8rem;
+  color: var(--mist);
+  font-size: 0.89rem;
+}
+
+.day-arc-hours span {
+  position: absolute;
+  top: 0.5rem;
+  transform: translateX(-50%);
+}
+
+.day-arc-hours span:first-child {
+  transform: none;
+}
+
+.day-arc-hours span:last-child {
+  transform: translateX(-100%);
+}
+
+/* Inicio */
+
+.dashboard-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2.5rem clamp(2rem, 5vw, 4.5rem);
+}
+
+.dashboard-columns section {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+}
+
+.agenda li,
+.task-list li {
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.agenda li {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.agenda small,
+.task-list small,
+.row small,
+.row strong,
+.agenda strong,
+.task-list strong {
+  display: block;
+}
+
+.agenda time span,
+.row-time span {
+  font-size: 1.2rem;
+  line-height: 1.2;
+  color: var(--wax);
+}
+
+small.is-late {
+  color: var(--coral);
+}
+
+.tally {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.89rem;
+}
+
+/* Configuración */
+
+.settings-group {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 1rem 3rem;
+  padding-top: 1.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.settings-group .muted {
+  margin-top: 0.35rem;
+}
+
+.settings-body {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 1rem;
+}
+
+/* Acceso */
+
+.auth-screen {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(22rem, 2fr);
+  min-height: 100vh;
+}
+
+.auth-intro {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2rem;
+  padding: clamp(1.5rem, 4vw, 3.5rem);
+}
+
+.auth-intro .day-arc-sky {
+  height: clamp(9rem, 38vh, 24rem);
+}
+
+.auth-tagline {
+  max-width: 16ch;
+  text-wrap: balance;
+  font-family: var(--display);
+  font-size: clamp(1.6rem, 1rem + 2.6vw, 3rem);
+  line-height: 1.1;
+}
+
+.auth-panel {
+  display: grid;
+  align-content: center;
+  gap: 1.5rem;
+  padding: clamp(1.5rem, 4vw, 3.5rem);
+  background: var(--deep);
+}
+
+.auth-panel h1 {
+  font-size: 2rem;
+}
+
+.auth-panel > .button-quiet {
+  justify-self: center;
+}
+
+.auth-panel > .button-quiet + .button-quiet {
+  margin-top: -1.25rem;
+}
+
+.reset-screen {
+  display: grid;
+  align-content: center;
+  gap: 1.5rem;
+  width: min(100%, 26rem);
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+
+@media (max-width: 800px) {
+  .row-actions {
+    grid-column: 2 / -1;
+    justify-content: start;
+    margin: 0 0 -0.4rem -0.7rem;
+  }
+
+  .app-shell,
+  .auth-screen,
+  .dashboard-columns,
+  .reminders-columns,
+  .settings-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-shell {
+    align-content: start;
+  }
+
+  .app-sidebar {
+    position: static;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem;
+    height: auto;
+    padding: 0.9rem 1.25rem 0.6rem;
+  }
+
+  .app-sidebar .brand {
+    padding-left: 0;
+  }
+
+  .app-account {
+    margin: 0;
+  }
+
+  .app-account p,
+  .app-nav-heading {
+    display: none;
+  }
+
+  .app-nav {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    display: flex;
+    margin: 0 -1.25rem;
+    padding: 0.2rem 1.25rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .app-nav button {
+    flex: none;
+  }
+
+  .auth-screen {
+    align-content: start;
+  }
+
+  .auth-intro .day-arc-sky {
+    height: 9rem;
+  }
+
+  .auth-tagline {
+    max-width: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -260,6 +260,69 @@ def test_update_non_pending_reminder_returns_current_404_behavior(
     assert response.json()["detail"] == "Recordatorio no encontrado"
 
 
+def test_cancel_reminder_requires_authentication(client):
+    response = client.post(
+        f"/reminders/{REMINDER_A_ID}/cancel"
+    )
+
+    assert response.status_code == 401
+
+
+def test_cancel_pending_reminder_returns_200_for_owner(
+    client,
+    fake_supabase_client,
+    user_a,
+):
+    fake_supabase_client.seed(
+        "reminders",
+        [reminder_row(REMINDER_A_ID, TASK_A_ID, user_a["id"])],
+    )
+    app.dependency_overrides[get_current_user] = lambda: user_a
+
+    response = client.post(f"/reminders/{REMINDER_A_ID}/cancel")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "cancelled"
+
+
+def test_cancel_reminder_returns_409_after_delivery_started(
+    client,
+    fake_supabase_client,
+    user_a,
+):
+    fake_supabase_client.seed(
+        "reminders",
+        [
+            {
+                **reminder_row(REMINDER_A_ID, TASK_A_ID, user_a["id"], "processing"),
+                "delivery_started_at": "2026-10-01T21:00:00+00:00",
+            }
+        ],
+    )
+    app.dependency_overrides[get_current_user] = lambda: user_a
+
+    response = client.post(f"/reminders/{REMINDER_A_ID}/cancel")
+
+    assert response.status_code == 409
+
+
+def test_user_cannot_cancel_other_users_reminder(
+    client,
+    fake_supabase_client,
+    user_a,
+    user_b,
+):
+    fake_supabase_client.seed(
+        "reminders",
+        [reminder_row(REMINDER_B_ID, TASK_B_ID, user_b["id"])],
+    )
+    app.dependency_overrides[get_current_user] = lambda: user_a
+
+    response = client.post(f"/reminders/{REMINDER_B_ID}/cancel")
+
+    assert response.status_code == 409
+
+
 def test_delete_reminder_returns_204_and_then_404(
     client,
     fake_supabase_client,

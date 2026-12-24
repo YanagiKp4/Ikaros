@@ -58,10 +58,9 @@ def test_task_reminder_create_rejects_controlled_fields(field):
         )
 
 
-def test_reminder_update_accepts_cancelled():
-    reminder = ReminderUpdate(status="cancelled")
-
-    assert reminder.status == "cancelled"
+def test_reminder_update_rejects_cancelled_status():
+    with pytest.raises(ValidationError):
+        ReminderUpdate(status="cancelled")
 
 
 @pytest.mark.parametrize("status", ["sent", "processing", "failed"])
@@ -86,7 +85,6 @@ def test_reminder_update_empty_is_valid():
     reminder = ReminderUpdate()
 
     assert reminder.remind_at is None
-    assert reminder.status is None
     assert reminder.channel is None
 
 

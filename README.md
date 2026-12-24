@@ -1,8 +1,7 @@
 # IKAROS
 
-IKAROS es actualmente un backend para autenticacion, perfiles, tareas y
-recordatorios. Su proposito es proporcionar una API HTTP protegida y persistir
-los datos mediante Supabase.
+IKAROS gestiona autenticacion, perfiles, tareas y recordatorios. Su backend
+proporciona una API HTTP protegida y persiste los datos mediante Supabase.
 
 Tecnologias actuales:
 
@@ -11,7 +10,8 @@ Tecnologias actuales:
 - Uvicorn
 - Pydantic
 - Supabase Auth y Supabase Database
-- Pytest
+- Pytest y Ruff
+- uv para la version de Python y las dependencias
 
 ## Estado actual
 
@@ -23,9 +23,12 @@ El backend actual incluye:
 - Tareas con operaciones de consulta, creacion, actualizacion y eliminacion.
 - Reminders con operaciones de consulta, creacion, actualizacion y eliminacion.
 - Un reminder worker independiente que procesa reminders vencidos por lotes.
+- Entrega de reminders por Telegram y vinculacion de la cuenta mediante un enlace.
+- Un frontend React en `apps/frontend` con sesion, recuperacion de contrasena,
+  Dashboard, tareas, recordatorios y vinculacion de Telegram.
 - Una suite de tests para autenticacion, tareas, reminders, schemas, routers y worker.
 
-Calendar, IA, Memory, WhatsApp, Android e iOS no estan implementados actualmente.
+Calendar, IA, Memory, email, push, WhatsApp, Android e iOS no estan implementados actualmente.
 
 ## Arquitectura actual
 
@@ -65,25 +68,27 @@ tests/
 
 ## Requisitos
 
-- Python instalado.
+- [uv](https://docs.astral.sh/uv/). Instala tambien la version de Python indicada en
+  `.python-version`.
 - Una instancia de Supabase.
-- Un entorno virtual recomendado para aislar las dependencias.
 - Las variables de entorno indicadas en `.env.example`.
-
-La version de Python no esta fijada en este repositorio.
 
 ## Instalacion
 
-Desde la raiz del proyecto, en Windows PowerShell:
+En Windows PowerShell, instala uv una sola vez y abre una terminal nueva:
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+winget install --id=astral-sh.uv -e
 ```
 
-Si PowerShell bloquea la activacion del entorno, debe ajustarse la politica de
-ejecucion de la maquina segun las reglas del entorno local.
+Desde la raiz del proyecto:
+
+```powershell
+uv sync
+```
+
+Esto crea `.venv` con las versiones exactas de `uv.lock`. Para agregar una
+dependencia usa `uv add <paquete>`; para actualizarlas, `uv lock --upgrade`.
 
 ## Variables de entorno
 
@@ -93,6 +98,8 @@ valores reales en el repositorio.
 - `SUPABASE_URL`: URL del proyecto Supabase.
 - `SUPABASE_PUBLIC_KEY`: clave publica usada por las operaciones normales.
 - `SUPABASE_WORKER_KEY`: clave privilegiada usada exclusivamente por el worker.
+- `TELEGRAM_BOT_TOKEN`: token del bot, usado exclusivamente por el worker.
+- `TELEGRAM_BOT_USERNAME`: nombre del bot, usado por la API para crear el enlace.
 - `REMINDER_WORKER_INTERVAL_SECONDS`: intervalo positivo entre ciclos del worker.
 - `REMINDER_WORKER_BATCH_SIZE`: cantidad positiva maxima de reminders por ciclo.
 
@@ -100,12 +107,54 @@ valores reales en el repositorio.
 Las dos variables del worker tienen valores predeterminados positivos en la
 configuracion.
 
-## Ejecucion del backend
+## Base de datos
 
-Desde la raiz del proyecto, con el entorno virtual activo:
+El esquema se versiona en `supabase/migrations`. Todo cambio de tablas, permisos o
+policies se agrega como una migracion nueva; las ya aplicadas no se editan.
+
+## Telegram
+
+1. En Telegram, abre [@BotFather](https://t.me/BotFather), envia `/newbot` y sigue
+   los pasos.
+2. Copia el token y el nombre del bot en `.env`. El token no debe ir a Git ni a
+   ningun chat.
+3. Inicia la API, el worker y el frontend.
+4. En Configuracion, pulsa "Vincular Telegram", abre el enlace y pulsa Iniciar.
+
+El worker lee los mensajes del bot en cada ciclo, asi que solo debe haber un worker
+en ejecucion por bot.
+
+## Publicacion sin costo
+
+- La web se publica en Cloudflare con `apps/frontend/wrangler.jsonc`.
+- La API se publica en el plan gratuito de Render con `render.yaml`.
+- Supabase Cron llama cada minuto a `POST /worker/run`, que envia los reminders
+  pendientes. No hace falta un worker aparte.
+
+`POST /worker/run` no pide credenciales: solo adelanta envios ya vencidos y ejecuta
+como maximo un ciclo cada 30 segundos.
+
+En Render, `ALLOWED_ORIGINS` es la direccion de la web. En Cloudflare,
+`VITE_API_BASE_URL` es la direccion de la API. No ejecutes el worker en tu PC
+mientras la version publicada use el mismo bot.
+
+## Ejecucion del frontend
+
+Requiere Node.js. Crea `apps/frontend/.env.local` a partir de
+`.env.local.example` y ejecuta:
 
 ```powershell
-uvicorn apps.backend.app.main:app --reload
+cd apps/frontend
+npm ci
+npm run dev
+```
+
+## Ejecucion del backend
+
+Desde la raiz del proyecto:
+
+```powershell
+uv run uvicorn apps.backend.app.main:app --reload
 ```
 
 La aplicacion expone, entre otros, los grupos de endpoints de health,
@@ -116,14 +165,22 @@ autenticacion, perfiles, tareas y reminders.
 Suite completa:
 
 ```powershell
-python -m pytest -v
+uv run pytest -v
 ```
 
 Suite completa con cobertura:
 
 ```powershell
-python -m pytest --cov=apps.backend.app --cov-report=term-missing -v
+uv run pytest --cov=apps.backend.app --cov-report=term-missing -v
 ```
+
+Revision de codigo:
+
+```powershell
+uv run ruff check .
+```
+
+GitHub Actions ejecuta los tests y Ruff en cada pull request.
 
 Los tests utilizan un fake local de Supabase y no requieren conectarse a una
 instancia real.
@@ -133,7 +190,7 @@ instancia real.
 El worker es independiente de FastAPI y se ejecuta como modulo separado:
 
 ```powershell
-python -m apps.backend.app.workers.reminder_worker
+uv run python -m apps.backend.app.workers.reminder_worker
 ```
 
 Lee la configuracion del worker desde el entorno, obtiene reminders pendientes

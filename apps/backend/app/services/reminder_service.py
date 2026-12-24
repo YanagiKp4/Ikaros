@@ -4,10 +4,18 @@ from postgrest import APIError
 from supabase import Client
 
 from apps.backend.app.schemas.reminder import (
+    ReminderChannel,
     ReminderCreate,
     ReminderStatus,
     ReminderUpdate,
     TaskReminderCreate,
+)
+from apps.backend.app.services.telegram_service import get_telegram_status
+
+
+PUBLIC_REMINDER_COLUMNS = (
+    "id, task_id, user_id, remind_at, status, channel, "
+    "created_at, updated_at"
 )
 
 
@@ -41,7 +49,7 @@ def get_reminders(client: Client, user_id: str):
         response = (
             client
             .table("reminders")
-            .select("*")
+            .select(PUBLIC_REMINDER_COLUMNS)
             .eq("user_id", user_id)
             .execute()
         )
@@ -60,7 +68,7 @@ def get_reminder_by_id(
         response = (
             client
             .table("reminders")
-            .select("*")
+            .select(PUBLIC_REMINDER_COLUMNS)
             .eq("id", reminder_id)
             .eq("user_id", user_id)
             .execute()
@@ -97,6 +105,17 @@ def _validate_task_ownership(client: Client, task_id: str, user_id: str):
         )
 
 
+def _validate_channel(client: Client, channel: str | None, user_id: str):
+    if channel != ReminderChannel.telegram.value:
+        return
+
+    if not get_telegram_status(client, user_id)["linked"]:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Vincula tu cuenta de Telegram antes de usar este canal"
+        )
+
+
 def create_reminder(
     client: Client,
     reminder: ReminderCreate,
@@ -104,6 +123,7 @@ def create_reminder(
 ):
     data = jsonable_encoder(reminder)
     _validate_task_ownership(client, data["task_id"], user_id)
+    _validate_channel(client, data["channel"], user_id)
     data["user_id"] = user_id
     data["status"] = ReminderStatus.pending.value
 
@@ -112,7 +132,7 @@ def create_reminder(
             client
             .table("reminders")
             .insert(data)
-            .select("*")
+            .select(PUBLIC_REMINDER_COLUMNS)
             .execute()
         )
     except APIError as error:
@@ -136,6 +156,7 @@ def create_reminder_for_task(
     _validate_task_ownership(client, task_id, user_id)
 
     data = jsonable_encoder(reminder)
+    _validate_channel(client, data["channel"], user_id)
     data["task_id"] = task_id
     data["user_id"] = user_id
     data["status"] = ReminderStatus.pending.value
@@ -145,7 +166,7 @@ def create_reminder_for_task(
             client
             .table("reminders")
             .insert(data)
-            .select("*")
+            .select(PUBLIC_REMINDER_COLUMNS)
             .execute()
         )
     except APIError as error:
@@ -177,6 +198,8 @@ def update_reminder(
             detail="Debe proporcionarse al menos un campo para actualizar"
         )
 
+    _validate_channel(client, data.get("channel"), user_id)
+
     try:
         response = (
             client
@@ -185,7 +208,7 @@ def update_reminder(
             .eq("id", reminder_id)
             .eq("user_id", user_id)
             .eq("status", ReminderStatus.pending.value)
-            .select("*")
+            .select(PUBLIC_REMINDER_COLUMNS)
             .execute()
         )
     except APIError as error:
@@ -198,6 +221,53 @@ def update_reminder(
         )
 
     return response.data[0]
+
+
+def cancel_reminder(client: Client, reminder_id: str, user_id: str):
+    payload = {
+        "status": ReminderStatus.cancelled.value,
+        "lease_expires_at": None,
+    }
+
+    try:
+        response = (
+            client
+            .table("reminders")
+            .update(payload)
+            .eq("id", reminder_id)
+            .eq("user_id", user_id)
+            .eq("status", ReminderStatus.pending.value)
+            .select(PUBLIC_REMINDER_COLUMNS)
+            .execute()
+        )
+    except APIError as error:
+        _raise_database_error(error)
+
+    if len(response.data) == 1:
+        return response.data[0]
+
+    try:
+        response = (
+            client
+            .table("reminders")
+            .update(payload)
+            .eq("id", reminder_id)
+            .eq("user_id", user_id)
+            .eq("status", ReminderStatus.processing.value)
+            .is_("delivery_started_at", "null")
+            .select(PUBLIC_REMINDER_COLUMNS)
+            .execute()
+        )
+    except APIError as error:
+        _raise_database_error(error)
+
+    if len(response.data) == 1:
+        return response.data[0]
+
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="El recordatorio ya inició la entrega o no puede cancelarse",
+    )
 
 
 def delete_reminder(client: Client, reminder_id: str, user_id: str):

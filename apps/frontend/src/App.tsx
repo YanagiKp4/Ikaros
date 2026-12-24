@@ -1,0 +1,164 @@
+import { useEffect, useRef, useState } from "react";
+
+import { useAuth } from "./auth/AuthProvider";
+import Brand from "./components/Brand";
+import AuthScreen from "./features/auth/AuthScreen";
+import ResetPassword from "./features/auth/ResetPassword";
+import Dashboard from "./features/dashboard/Dashboard";
+import Reminders from "./features/reminders/Reminders";
+import ConnectionCheck from "./features/settings/ConnectionCheck";
+import TelegramSettings from "./features/settings/TelegramSettings";
+import Tasks from "./features/tasks/Tasks";
+
+type AppView =
+  | "dashboard"
+  | "tasks"
+  | "reminders"
+  | "calendar"
+  | "notes"
+  | "assistant"
+  | "settings";
+
+type NavigationItem = { id: AppView; label: string };
+
+const navigationItems: NavigationItem[] = [
+  { id: "dashboard", label: "Inicio" },
+  { id: "tasks", label: "Tareas" },
+  { id: "reminders", label: "Recordatorios" },
+  { id: "settings", label: "Configuración" },
+];
+
+const upcomingItems: NavigationItem[] = [
+  { id: "calendar", label: "Calendario" },
+  { id: "notes", label: "Notas" },
+  { id: "assistant", label: "Asistente IA" },
+];
+
+function App() {
+  const { loading: authLoading, session, user, recovering, signOut } = useAuth();
+  const [activeView, setActiveView] = useState<AppView>("dashboard");
+  const [signingOut, setSigningOut] = useState(false);
+  const mountedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!session) {
+      setActiveView("dashboard");
+    }
+  }, [session]);
+
+  async function handleSignOut() {
+    setSigningOut(true);
+
+    try {
+      await signOut();
+    } finally {
+      if (mountedRef.current) {
+        setSigningOut(false);
+      }
+    }
+  }
+
+  function renderNavigation(items: NavigationItem[]) {
+    return items.map((item) => (
+      <button
+        key={item.id}
+        type="button"
+        aria-current={activeView === item.id ? "page" : undefined}
+        onClick={() => setActiveView(item.id)}
+      >
+        {item.label}
+      </button>
+    ));
+  }
+
+  function renderModuleView() {
+    if (activeView === "dashboard") {
+      return <Dashboard onNavigate={(view) => setActiveView(view)} />;
+    }
+
+    if (activeView === "tasks") {
+      return <Tasks />;
+    }
+
+    if (activeView === "reminders") {
+      return <Reminders />;
+    }
+
+    if (activeView === "settings") {
+      return (
+        <section className="page" aria-labelledby="settings-title">
+          <header className="page-header">
+            <h1 id="settings-title">Configuración</h1>
+          </header>
+          <TelegramSettings />
+          <ConnectionCheck />
+        </section>
+      );
+    }
+
+    const view = upcomingItems.find((item) => item.id === activeView);
+
+    return (
+      <section className="page">
+        <header className="page-header">
+          <div>
+            <h1>{view?.label}</h1>
+            <p className="muted">Esta sección todavía no está disponible.</p>
+          </div>
+        </header>
+      </section>
+    );
+  }
+
+  if (authLoading) {
+    return (
+      <main className="app-loading" aria-live="polite">
+        <Brand />
+        <p className="muted">Abriendo tu sesión...</p>
+      </main>
+    );
+  }
+
+  if (!session) {
+    return <AuthScreen />;
+  }
+
+  if (recovering) {
+    return <ResetPassword />;
+  }
+
+  return (
+    <div className="app-shell">
+      <aside className="app-sidebar">
+        <Brand />
+        <nav className="app-nav" aria-label="Navegación principal">
+          {renderNavigation(navigationItems)}
+          <p className="app-nav-heading">Próximamente</p>
+          {renderNavigation(upcomingItems)}
+        </nav>
+        <div className="app-account">
+          {user?.email && <p title={user.email}>{user.email}</p>}
+          <button
+            type="button"
+            className="button-quiet"
+            onClick={handleSignOut}
+            disabled={signingOut}
+          >
+            {signingOut ? "Cerrando sesión..." : "Cerrar sesión"}
+          </button>
+        </div>
+      </aside>
+      <main className="app-content">{renderModuleView()}</main>
+    </div>
+  );
+}
+
+export default App;

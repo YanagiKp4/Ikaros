@@ -1,9 +1,8 @@
 from datetime import datetime
 from enum import Enum
-from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 
 class ReminderStatus(str, Enum):
@@ -19,28 +18,28 @@ class ReminderChannel(str, Enum):
     email = "email"
     whatsapp = "whatsapp"
     push = "push"
+    telegram = "telegram"
 
 
 class ReminderCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     task_id: UUID
-    remind_at: datetime
+    remind_at: AwareDatetime
     channel: ReminderChannel = ReminderChannel.in_app
 
 
 class TaskReminderCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    remind_at: datetime
+    remind_at: AwareDatetime
     channel: ReminderChannel = ReminderChannel.in_app
 
 
 class ReminderUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    remind_at: datetime = None
-    status: Literal["cancelled"] = None
+    remind_at: AwareDatetime = None
     channel: ReminderChannel = None
 
 

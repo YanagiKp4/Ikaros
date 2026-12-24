@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: ikaros-api
+    runtime: python
+    plan: free
+    region: virginia
+    autoDeployTrigger: checksPass
+    buildCommand: uv sync --locked --no-dev
+    startCommand: uv run --no-sync uvicorn apps.backend.app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLIC_KEY
+        sync: false
+      - key: SUPABASE_WORKER_KEY
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_BOT_USERNAME
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false

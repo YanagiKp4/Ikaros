@@ -10,6 +10,7 @@ from apps.backend.app.schemas.reminder import (
 from apps.backend.app.services.reminder_service import (
     create_reminder,
     create_reminder_for_task,
+    cancel_reminder,
     delete_reminder,
     get_reminder_by_id,
     get_reminders,
@@ -101,6 +102,22 @@ def edit_reminder(
         reminder_id,
         reminder,
         current_user["id"]
+    )
+
+
+@router.post(
+    "/reminders/{reminder_id}/cancel",
+    tags=["Reminders"],
+    response_model=ReminderResponse,
+)
+def cancel_user_reminder(
+    reminder_id: str,
+    current_user=Depends(get_current_user),
+):
+    return cancel_reminder(
+        current_user["client"],
+        reminder_id,
+        current_user["id"],
     )
 
 
