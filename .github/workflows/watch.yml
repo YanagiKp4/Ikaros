@@ -1,0 +1,48 @@
+name: Vigilancia
+
+on:
+  schedule:
+    - cron: "11,41 * * * *"
+  workflow_dispatch:
+    inputs:
+      test_alert:
+        description: Enviar un aviso de prueba
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency: watch
+
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    env:
+      PGPORT: "5432"
+      PGDATABASE: postgres
+      PGUSER: ikaros_backup.uimyangvflybpoexeikb
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: ${{ github.workspace }}/scripts/backup/supabase-ca.crt
+      PGCONNECT_TIMEOUT: "20"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: database
+        continue-on-error: true
+        run: scripts/backup/connect.sh
+        env:
+          PGPASSWORD: ${{ secrets.IKAROS_BACKUP_PASSWORD }}
+
+      - run: scripts/backup/watch.sh
+        env:
+          PGPASSWORD: ${{ secrets.IKAROS_BACKUP_PASSWORD }}
+          DATABASE: ${{ steps.database.outcome }}
+          TEST_ALERT: ${{ inputs.test_alert }}
