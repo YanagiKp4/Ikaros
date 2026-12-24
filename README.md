@@ -124,6 +124,20 @@ policies se agrega como una migracion nueva; las ya aplicadas no se editan.
 El worker lee los mensajes del bot en cada ciclo, asi que solo debe haber un worker
 en ejecucion por bot.
 
+## Publicacion sin costo
+
+- La web se publica en Cloudflare con `apps/frontend/wrangler.jsonc`.
+- La API se publica en el plan gratuito de Render con `render.yaml`.
+- Supabase Cron llama cada minuto a `POST /worker/run`, que envia los reminders
+  pendientes. No hace falta un worker aparte.
+
+`POST /worker/run` no pide credenciales: solo adelanta envios ya vencidos y ejecuta
+como maximo un ciclo cada 30 segundos.
+
+En Render, `ALLOWED_ORIGINS` es la direccion de la web. En Cloudflare,
+`VITE_API_BASE_URL` es la direccion de la API. No ejecutes el worker en tu PC
+mientras la version publicada use el mismo bot.
+
 ## Ejecucion del frontend
 
 Requiere Node.js. Crea `apps/frontend/.env.local` a partir de

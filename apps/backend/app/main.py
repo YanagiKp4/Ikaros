@@ -1,12 +1,14 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from apps.backend.app.core.config import ALLOWED_ORIGINS
 from apps.backend.app.routers.health import router as health_router
 from apps.backend.app.routers.profiles import router as profiles_router
 from apps.backend.app.routers.auth import router as auth_router
 from apps.backend.app.routers.tasks import router as tasks_router
 from apps.backend.app.routers.reminders import router as reminders_router
 from apps.backend.app.routers.telegram import router as telegram_router
+from apps.backend.app.routers.worker import router as worker_router
 
 app = FastAPI(
     title="IKAROS API",
@@ -16,7 +18,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
@@ -28,6 +30,7 @@ app.include_router(auth_router)
 app.include_router(tasks_router)
 app.include_router(reminders_router)
 app.include_router(telegram_router)
+app.include_router(worker_router)
 
 
 @app.get("/")

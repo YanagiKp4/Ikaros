@@ -85,6 +85,12 @@ SUPABASE_URL = _require_env("SUPABASE_URL")
 SUPABASE_PUBLIC_KEY = _require_env("SUPABASE_PUBLIC_KEY")
 SUPABASE_WORKER_KEY = os.getenv("SUPABASE_WORKER_KEY")
 
+ALLOWED_ORIGINS = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv("ALLOWED_ORIGINS", "http://localhost:5173").split(",")
+    if origin.strip()
+]
+
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 TELEGRAM_BOT_USERNAME = os.getenv("TELEGRAM_BOT_USERNAME", "").lstrip("@")
 

@@ -7,6 +7,7 @@ os.environ["SUPABASE_PUBLIC_KEY"] = "test-public-key"
 os.environ["SUPABASE_WORKER_KEY"] = "test-worker-key"
 os.environ["REMINDER_WORKER_INTERVAL_SECONDS"] = "10"
 os.environ["REMINDER_WORKER_BATCH_SIZE"] = "10"
+os.environ["ALLOWED_ORIGINS"] = "http://localhost:5173, https://ikaros.example/"
 
 import pytest
 from fastapi.testclient import TestClient
