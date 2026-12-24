@@ -18,11 +18,17 @@ export default function TelegramSettings() {
     try {
       await action();
     } catch (cause) {
-      setError(
-        cause instanceof ApiError
-          ? cause.message
-          : "No se pudo completar la operación.",
-      );
+      if (cause instanceof ApiError && cause.status === 503) {
+        setError(
+          "Falta TELEGRAM_BOT_USERNAME en el .env de la API. Agrégalo y reinicia la API.",
+        );
+      } else {
+        setError(
+          cause instanceof ApiError
+            ? cause.message
+            : "No se pudo completar la operación.",
+        );
+      }
     } finally {
       setBusy(false);
     }
