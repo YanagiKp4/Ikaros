@@ -76,6 +76,9 @@ def test_create_reminder_forces_pending_and_uses_authenticated_user(
         "channel": "in_app",
         "user_id": user_a["id"],
         "status": "pending",
+        "repeat": None,
+        "time_zone": None,
+        "repeat_day": None,
     }
     assert created["task_id"] == TASK_A_ID
     assert created["user_id"] == user_a["id"]
@@ -202,6 +205,9 @@ def test_update_pending_reminder_updates_fields_and_filters_status(
     assert operation["payload"] == {
         "remind_at": "2026-10-02T21:30:00Z",
         "channel": "email",
+        "repeat": None,
+        "time_zone": None,
+        "repeat_day": None,
     }
     assert operation["filters"] == [
         ("eq", "id", REMINDER_A_ID),

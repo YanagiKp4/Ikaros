@@ -21,11 +21,14 @@ El backend actual incluye:
 - Autenticacion mediante registro, login y verificacion de token con Supabase Auth.
 - Perfiles asociados al usuario autenticado.
 - Tareas con operaciones de consulta, creacion, actualizacion y eliminacion.
+- Notas con operaciones de consulta, creacion, actualizacion, fijado y eliminacion.
 - Reminders con operaciones de consulta, creacion, actualizacion y eliminacion.
 - Un reminder worker independiente que procesa reminders vencidos por lotes.
 - Entrega de reminders por Telegram y vinculacion de la cuenta mediante un enlace.
+- Reminders que se repiten cada dia, semana o mes, con botones de Telegram para
+  completarlos o posponerlos.
 - Un frontend React en `apps/frontend` con sesion, recuperacion de contrasena,
-  Dashboard, tareas, recordatorios y vinculacion de Telegram.
+  Dashboard, tareas, notas, recordatorios y vinculacion de Telegram.
 - Una suite de tests para autenticacion, tareas, reminders, schemas, routers y worker.
 
 Calendar, IA, Memory, email, push, WhatsApp, Android e iOS no estan implementados actualmente.
@@ -131,6 +134,10 @@ en ejecucion por bot.
 - Supabase Cron llama cada minuto a `POST /worker/run`, que envia los reminders
   pendientes. No hace falta un worker aparte.
 
+En Render, Telegram envia los mensajes y los botones a `POST /worker/telegram`. La
+API registra esa direccion en su primer ciclo y comprueba el secreto que manda Telegram.
+Mientras exista ese registro, un worker local no puede leer los mensajes del bot.
+
 `POST /worker/run` no pide credenciales: solo adelanta envios ya vencidos y ejecuta
 como maximo un ciclo cada 30 segundos.
 
@@ -164,7 +171,7 @@ uv run uvicorn apps.backend.app.main:app --reload
 ```
 
 La aplicacion expone, entre otros, los grupos de endpoints de health,
-autenticacion, perfiles, tareas y reminders.
+autenticacion, perfiles, tareas, notas y reminders.
 
 ## Tests
 
@@ -217,7 +224,6 @@ el procesamiento. Se detiene al recibir `KeyboardInterrupt`.
 - Calendar.
 - IA y assistant tools.
 - Memory.
-- Rutinas y recurrencia.
 - Notificaciones avanzadas.
 - Android.
 - WhatsApp.

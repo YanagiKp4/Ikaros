@@ -5,10 +5,12 @@ import Brand from "./components/Brand";
 import AuthScreen from "./features/auth/AuthScreen";
 import ResetPassword from "./features/auth/ResetPassword";
 import Dashboard from "./features/dashboard/Dashboard";
+import Notes from "./features/notes/Notes";
 import Reminders from "./features/reminders/Reminders";
 import ConnectionCheck from "./features/settings/ConnectionCheck";
 import TelegramSettings from "./features/settings/TelegramSettings";
 import Tasks from "./features/tasks/Tasks";
+import { confirmLeaving } from "./lib/unsaved";
 
 type AppView =
   | "dashboard"
@@ -25,12 +27,12 @@ const navigationItems: NavigationItem[] = [
   { id: "dashboard", label: "Inicio" },
   { id: "tasks", label: "Tareas" },
   { id: "reminders", label: "Recordatorios" },
+  { id: "notes", label: "Notas" },
   { id: "settings", label: "Configuración" },
 ];
 
 const upcomingItems: NavigationItem[] = [
   { id: "calendar", label: "Calendario" },
-  { id: "notes", label: "Notas" },
   { id: "assistant", label: "Asistente IA" },
 ];
 
@@ -54,7 +56,17 @@ function App() {
     }
   }, [session]);
 
+  function navigate(view: AppView) {
+    if (confirmLeaving()) {
+      setActiveView(view);
+    }
+  }
+
   async function handleSignOut() {
+    if (!confirmLeaving()) {
+      return;
+    }
+
     setSigningOut(true);
 
     try {
@@ -72,7 +84,7 @@ function App() {
         key={item.id}
         type="button"
         aria-current={activeView === item.id ? "page" : undefined}
-        onClick={() => setActiveView(item.id)}
+        onClick={() => navigate(item.id)}
       >
         {item.label}
       </button>
@@ -90,6 +102,10 @@ function App() {
 
     if (activeView === "reminders") {
       return <Reminders />;
+    }
+
+    if (activeView === "notes") {
+      return <Notes />;
     }
 
     if (activeView === "settings") {

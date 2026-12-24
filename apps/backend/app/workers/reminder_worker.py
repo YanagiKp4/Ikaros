@@ -6,6 +6,7 @@ from apps.backend.app.core.config import (
     REMINDER_WORKER_BATCH_SIZE,
     REMINDER_WORKER_INTERVAL_SECONDS,
     TELEGRAM_BOT_TOKEN,
+    TELEGRAM_WEBHOOK_URL,
 )
 from apps.backend.app.workers.reminder_processor import (
     ReminderProcessor,
@@ -14,7 +15,7 @@ from apps.backend.app.workers.reminder_processor import (
 from apps.backend.app.workers.telegram import (
     ChannelDelivery,
     TelegramBot,
-    TelegramLinker,
+    TelegramInbox,
 )
 
 
@@ -34,7 +35,7 @@ def _run_step(step, *args):
 
 
 class ReminderCycle:
-    """Una pasada completa: vincula chats de Telegram y envía lo pendiente."""
+    """Una pasada completa: atiende Telegram y envía lo pendiente."""
 
     def __init__(self):
         client = create_worker_client()
@@ -42,7 +43,9 @@ class ReminderCycle:
         if bot is None:
             logger.warning("TELEGRAM_BOT_TOKEN is not set: Telegram is disabled")
 
-        self.linker = TelegramLinker(client, bot) if bot else None
+        self.inbox = (
+            TelegramInbox(client, bot, TELEGRAM_WEBHOOK_URL) if bot else None
+        )
         self.processor = ReminderProcessor(
             client,
             REMINDER_WORKER_BATCH_SIZE,
@@ -53,11 +56,13 @@ class ReminderCycle:
         started_at = datetime.now(timezone.utc)
         logger.info("Reminder worker cycle started at=%s", started_at.isoformat())
 
-        if self.linker:
-            _run_step(self.linker.process_updates)
+        if self.inbox:
+            _run_step(self.inbox.process_updates)
         _run_step(self.processor.recover_expired_leases, started_at)
         _run_step(self.processor.reconcile_delivery_outcomes)
         _run_step(self.processor.process_retries, started_at)
+        _run_step(self.processor.cancel_completed_tasks, started_at)
+        _run_step(self.processor.schedule_repeats, started_at)
         _run_step(self.processor.process_due_reminders, started_at)
 
 

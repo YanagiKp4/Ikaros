@@ -21,7 +21,7 @@ from apps.backend.app.workers.reminder_processor import (
 from apps.backend.app.workers.telegram import (
     ChannelDelivery,
     TelegramBot,
-    TelegramLinker,
+    TelegramInbox,
 )
 
 
@@ -37,6 +37,7 @@ class FakeTelegram:
         self.error = error
         self.sent = []
         self.offsets = []
+        self.calls = []
         self.bot = TelegramBot(
             "test-token", transport=httpx.MockTransport(self._handle)
         )
@@ -47,7 +48,10 @@ class FakeTelegram:
             self.offsets.append(payload.get("offset"))
             return httpx.Response(200, json={"ok": True, "result": self.updates})
 
-        assert request.url.path == "/bottest-token/sendMessage"
+        method = request.url.path.removeprefix("/bottest-token/")
+        if method != "sendMessage":
+            self.calls.append((method, payload))
+            return httpx.Response(200, json={"ok": True, "result": True})
         if self.error:
             raise self.error
         if self.status_code != 200:
@@ -65,7 +69,8 @@ def start_update(text, update_id=1, chat_id=CHAT_ID, chat_type="private"):
 
 def seed_recipient(client, user_id, linked=True):
     client.seed(
-        "tasks", [{"id": TASK_ID, "title": "Pagar la luz", "user_id": user_id}]
+        "tasks", [{"id": TASK_ID, "title": "Pagar la luz", "user_id": user_id,
+          "status": "pending"}]
     )
     if linked:
         client.seed("telegram_accounts", [{
@@ -102,7 +107,7 @@ def test_link_endpoint_stores_only_the_hash_and_the_bot_links_the_chat(
     assert code not in str(stored)
 
     telegram = FakeTelegram([start_update(f"/start {code}")])
-    TelegramLinker(fake_supabase_client, telegram.bot).process_updates()
+    TelegramInbox(fake_supabase_client, telegram.bot).process_updates()
 
     assert client.get("/telegram").json()["linked"] is True
     assert fake_supabase_client.tables["telegram_link_codes"] == []
@@ -135,7 +140,7 @@ def test_linker_rejects_invalid_messages(
     seed_code(fake_supabase_client, user_a["id"], minutes=minutes)
     telegram = FakeTelegram([start_update(text, chat_type=chat_type)])
 
-    TelegramLinker(fake_supabase_client, telegram.bot).process_updates()
+    TelegramInbox(fake_supabase_client, telegram.bot).process_updates()
 
     assert not fake_supabase_client.tables.get("telegram_accounts")
 
@@ -147,7 +152,7 @@ def test_linking_a_chat_again_moves_it_to_the_new_account(
     seed_code(fake_supabase_client, user_b["id"])
     telegram = FakeTelegram([start_update("/start code")])
 
-    TelegramLinker(fake_supabase_client, telegram.bot).process_updates()
+    TelegramInbox(fake_supabase_client, telegram.bot).process_updates()
 
     [account] = fake_supabase_client.tables["telegram_accounts"]
     assert (account["user_id"], account["chat_id"]) == (user_b["id"], CHAT_ID)
@@ -161,7 +166,7 @@ def test_linker_confirms_processed_updates_even_if_one_fails(
         start_update("/start code", update_id=7),
         {"update_id": 8},
     ])
-    linker = TelegramLinker(fake_supabase_client, telegram.bot)
+    linker = TelegramInbox(fake_supabase_client, telegram.bot)
 
     linker.process_updates()
     linker.process_updates()
@@ -186,9 +191,10 @@ def test_due_reminder_is_sent_with_the_task_title(fake_supabase_client, user_a):
         fake_supabase_client, 10, delivery=delivery
     ).process_due_reminders(now)
 
-    assert telegram.sent == [
-        {"chat_id": CHAT_ID, "text": "⏰ Recordatorio: Pagar la luz"}
-    ]
+    [sent] = telegram.sent
+    assert (sent["chat_id"], sent["text"]) == (
+        CHAT_ID, "⏰ Recordatorio: Pagar la luz"
+    )
     assert fake_supabase_client.tables["reminders"][0]["status"] == "sent"
 
 

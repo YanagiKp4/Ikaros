@@ -2,7 +2,12 @@ import { useState, type FormEvent } from "react";
 
 import { apiDelete, apiPost, apiPut } from "../../api/client";
 import { ApiError } from "../../api/errors";
-import { formatChannel, type Reminder, type Task } from "../../api/models";
+import {
+  formatChannel,
+  repeatLabels,
+  type Reminder,
+  type Task,
+} from "../../api/models";
 import { errorText, useApiList } from "../../api/useApiList";
 import DeleteButton from "../../components/DeleteButton";
 import {
@@ -12,6 +17,7 @@ import {
   toLocalInput,
 } from "../../lib/dates";
 import NewReminder from "./NewReminder";
+import RepeatSelect, { repeatFields, type RepeatValue } from "./RepeatSelect";
 
 const statusLabels: Record<Reminder["status"], string> = {
   pending: "Programado",
@@ -30,6 +36,7 @@ export default function Reminders() {
   const tasks = useApiList<Task>("/tasks");
   const [editing, setEditing] = useState<string | null>(null);
   const [newTime, setNewTime] = useState("");
+  const [newRepeat, setNewRepeat] = useState<RepeatValue>("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,7 +66,11 @@ export default function Reminders() {
   async function saveTime(event: FormEvent<HTMLFormElement>, id: string) {
     event.preventDefault();
     const saved = await change(
-      () => apiPut(`/reminders/${id}`, { remind_at: fromLocalInput(newTime) }),
+      () =>
+        apiPut(`/reminders/${id}`, {
+          remind_at: fromLocalInput(newTime),
+          ...repeatFields(newRepeat),
+        }),
       {
         not_found: "Ese recordatorio ya no se puede cambiar.",
         conflict: "Ya tienes ese mismo recordatorio a esa hora.",
@@ -84,7 +95,10 @@ export default function Reminders() {
           <small className={failed ? "is-late" : undefined}>
             {statusLabels[reminder.status] ?? reminder.status}
           </small>
-          <small>{formatChannel(reminder.channel)}</small>
+          <small>
+            {reminder.repeat && `${repeatLabels[reminder.repeat]} · `}
+            {formatChannel(reminder.channel)}
+          </small>
         </div>
         {editing === reminder.id ? (
           <form
@@ -99,6 +113,11 @@ export default function Reminders() {
               min={toLocalInput(new Date())}
               value={newTime}
               onChange={(event) => setNewTime(event.target.value)}
+            />
+            <RepeatSelect
+              aria-label="Repetir"
+              value={newRepeat}
+              onChange={setNewRepeat}
             />
             <button type="submit" className="button-primary" disabled={busy}>
               Guardar
@@ -120,10 +139,11 @@ export default function Reminders() {
                 disabled={busy}
                 onClick={() => {
                   setNewTime(toLocalInput(reminder.remind_at));
+                  setNewRepeat(reminder.repeat ?? "");
                   setEditing(reminder.id);
                 }}
               >
-                Cambiar hora
+                Cambiar
               </button>
             )}
             {isActive(reminder) && (
@@ -138,7 +158,7 @@ export default function Reminders() {
                   )
                 }
               >
-                Cancelar
+                {reminder.repeat ? "Dejar de repetir" : "Cancelar"}
               </button>
             )}
             {reminder.status !== "processing" && (
