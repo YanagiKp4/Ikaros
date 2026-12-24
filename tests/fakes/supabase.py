@@ -67,6 +67,7 @@ class FakeQuery:
         self.order_field = None
         self.order_desc = False
         self.limit_value = None
+        self._negate_next_filter = False
 
     def select(self, columns="*"):
         if self.operation is None:
@@ -93,6 +94,21 @@ class FakeQuery:
 
     def lte(self, field, value):
         self.filters.append(("lte", field, value))
+        return self
+
+    def gt(self, field, value):
+        self.filters.append(("gt", field, value))
+        return self
+
+    def is_(self, field, value):
+        operator = "not_is" if self._negate_next_filter else "is"
+        self.filters.append((operator, field, value))
+        self._negate_next_filter = False
+        return self
+
+    @property
+    def not_(self):
+        self._negate_next_filter = True
         return self
 
     def order(self, field, desc=False):
@@ -172,6 +188,18 @@ class FakeQuery:
             if operator == "lte" and self._compare(row_value, value) > 0:
                 return False
             if operator == "lte" and row_value is None:
+                return False
+            if operator == "gt" and row_value is None:
+                return False
+            if operator == "gt" and self._compare(row_value, value) <= 0:
+                return False
+            if operator == "is" and value == "null" and row_value is not None:
+                return False
+            if (
+                operator == "not_is"
+                and value == "null"
+                and row_value is None
+            ):
                 return False
         return True
 

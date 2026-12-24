@@ -10,6 +10,7 @@ from apps.backend.app.schemas.reminder import (
     ReminderUpdate,
 )
 from apps.backend.app.services.reminder_service import (
+    cancel_reminder,
     create_reminder,
     delete_reminder,
     get_reminder_by_id,
@@ -210,6 +211,88 @@ def test_update_pending_reminder_updates_fields_and_filters_status(
     assert "user_id" not in operation["payload"]
     assert updated["remind_at"] == "2026-10-02T21:30:00Z"
     assert updated["channel"] == "email"
+
+
+def test_cancel_pending_reminder_clears_lease(
+    fake_supabase_client,
+    user_a,
+):
+    row = {
+        **reminder_row(REMINDER_A_ID, TASK_A_ID, user_a["id"]),
+        "claim_token": "claim-to-preserve",
+        "lease_expires_at": "2026-10-01T21:05:00+00:00",
+    }
+    fake_supabase_client.seed("reminders", [row])
+
+    cancelled = cancel_reminder(
+        fake_supabase_client,
+        REMINDER_A_ID,
+        user_a["id"],
+    )
+
+    updated = fake_supabase_client.tables["reminders"][0]
+    assert cancelled["status"] == "cancelled"
+    assert updated["lease_expires_at"] is None
+    assert updated["claim_token"] == "claim-to-preserve"
+
+
+def test_cancel_processing_before_delivery_start(
+    fake_supabase_client,
+    user_a,
+):
+    row = {
+        **reminder_row(
+            REMINDER_A_ID,
+            TASK_A_ID,
+            user_a["id"],
+            "processing",
+        ),
+        "claim_token": "claim-to-preserve",
+        "lease_expires_at": "2026-10-01T21:05:00+00:00",
+        "delivery_started_at": None,
+    }
+    fake_supabase_client.seed("reminders", [row])
+
+    cancelled = cancel_reminder(
+        fake_supabase_client,
+        REMINDER_A_ID,
+        user_a["id"],
+    )
+
+    updated = fake_supabase_client.tables["reminders"][0]
+    assert cancelled["status"] == "cancelled"
+    assert updated["lease_expires_at"] is None
+    assert updated["claim_token"] == "claim-to-preserve"
+
+
+def test_cancel_processing_after_delivery_start_is_rejected(
+    fake_supabase_client,
+    user_a,
+):
+    fake_supabase_client.seed(
+        "reminders",
+        [
+            {
+                **reminder_row(
+                    REMINDER_A_ID,
+                    TASK_A_ID,
+                    user_a["id"],
+                    "processing",
+                ),
+                "claim_token": "claim-to-preserve",
+                "delivery_started_at": "2026-10-01T21:00:00+00:00",
+            }
+        ],
+    )
+
+    with pytest.raises(HTTPException) as error:
+        cancel_reminder(
+            fake_supabase_client,
+            REMINDER_A_ID,
+            user_a["id"],
+        )
+
+    assert error.value.status_code == 409
 
 
 def test_update_reminder_rejects_user_id():

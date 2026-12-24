@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from apps.backend.app.routers.health import router as health_router
 from apps.backend.app.routers.profiles import router as profiles_router
@@ -10,6 +11,14 @@ app = FastAPI(
     title="IKAROS API",
     version="1.0.0",
     description="Backend principal de IKAROS"
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 app.include_router(health_router)

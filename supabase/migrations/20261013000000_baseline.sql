@@ -1,5 +1,5 @@
--- Esquema real de la base de IKAROS al 2026-12-23. Ya esta aplicado en la base
--- actual; solo se ejecuta al crear una base nueva.
+-- Esquema inicial de la base de IKAROS. Ya esta aplicado en la base actual; solo
+-- se ejecuta al crear una base nueva.
 
 create function public.set_updated_at() returns trigger
 language plpgsql set search_path to 'public' as $$
@@ -84,8 +84,6 @@ create table public.reminders (
         or delivery_failure_class in ('retryable', 'permanent')
     ),
     delivery_error_code text,
-    claim_token uuid,
-    lease_expires_at timestamptz,
     constraint reminders_task_schedule_unique unique (task_id, remind_at, channel)
 );
 
