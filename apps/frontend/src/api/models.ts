@@ -18,6 +18,14 @@ export type Reminder = {
   channel: "in_app" | "email" | "whatsapp" | "push" | "telegram";
 };
 
+export type Note = {
+  id: string;
+  title: string;
+  content: string;
+  pinned: boolean;
+  updated_at: string;
+};
+
 const channelLabels: Record<Reminder["channel"], string> = {
   in_app: "En la aplicación",
   email: "Email",

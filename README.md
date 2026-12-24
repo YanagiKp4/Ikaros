@@ -21,11 +21,12 @@ El backend actual incluye:
 - Autenticacion mediante registro, login y verificacion de token con Supabase Auth.
 - Perfiles asociados al usuario autenticado.
 - Tareas con operaciones de consulta, creacion, actualizacion y eliminacion.
+- Notas con operaciones de consulta, creacion, actualizacion, fijado y eliminacion.
 - Reminders con operaciones de consulta, creacion, actualizacion y eliminacion.
 - Un reminder worker independiente que procesa reminders vencidos por lotes.
 - Entrega de reminders por Telegram y vinculacion de la cuenta mediante un enlace.
 - Un frontend React en `apps/frontend` con sesion, recuperacion de contrasena,
-  Dashboard, tareas, recordatorios y vinculacion de Telegram.
+  Dashboard, tareas, notas, recordatorios y vinculacion de Telegram.
 - Una suite de tests para autenticacion, tareas, reminders, schemas, routers y worker.
 
 Calendar, IA, Memory, email, push, WhatsApp, Android e iOS no estan implementados actualmente.
@@ -158,7 +159,7 @@ uv run uvicorn apps.backend.app.main:app --reload
 ```
 
 La aplicacion expone, entre otros, los grupos de endpoints de health,
-autenticacion, perfiles, tareas y reminders.
+autenticacion, perfiles, tareas, notas y reminders.
 
 ## Tests
 
