@@ -1,5 +1,9 @@
 # IKAROS - Estado Del Proyecto Pausado
 
+> Documento historico de la pausa de octubre de 2026. El 2026-12-23 se aplicaron en
+> la base las migraciones de `supabase/migrations`; el estado vigente esta en el
+> README.
+
 Fecha de guardado: 2026-10-14
 
 ## LEER ANTES DE CONTINUAR
