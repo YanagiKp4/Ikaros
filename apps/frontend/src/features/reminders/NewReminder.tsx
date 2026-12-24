@@ -2,8 +2,11 @@ import { useState, type FormEvent } from "react";
 
 import { apiPost } from "../../api/client";
 import { ApiError } from "../../api/errors";
+import { fromLocalInput, toLocalInput } from "../../lib/dates";
 
-export default function NewReminder() {
+type NewReminderProps = { onCreated: () => void };
+
+export default function NewReminder({ onCreated }: NewReminderProps) {
   const [title, setTitle] = useState("");
   const [remindAt, setRemindAt] = useState("");
   const [channel, setChannel] = useState("telegram");
@@ -30,14 +33,14 @@ export default function NewReminder() {
         setTaskId(id);
       }
       await apiPost(`/tasks/${id}/reminders`, {
-        // El campo da la hora local; toISOString la convierte a UTC.
-        remind_at: new Date(remindAt).toISOString(),
+        remind_at: fromLocalInput(remindAt),
         channel,
       });
       setTaskId(null);
       setTitle("");
       setRemindAt("");
       setMessage("Recordatorio creado.");
+      onCreated();
     } catch (cause) {
       if (cause instanceof ApiError && cause.kind === "conflict") {
         setError("Primero vincula tu cuenta de Telegram en Configuración.");
@@ -54,9 +57,9 @@ export default function NewReminder() {
   }
 
   return (
-    <section className="dashboard-section" aria-labelledby="new-reminder-title">
+    <section className="stack" aria-labelledby="new-reminder-title">
       <h2 id="new-reminder-title">Nuevo recordatorio</h2>
-      <form className="reminder-form" onSubmit={handleSubmit}>
+      <form className="form" onSubmit={handleSubmit}>
         <label>
           Qué debo recordarte
           <input
@@ -75,6 +78,7 @@ export default function NewReminder() {
           <input
             required
             type="datetime-local"
+            min={toLocalInput(new Date())}
             value={remindAt}
             onChange={(event) => setRemindAt(event.target.value)}
           />
@@ -89,12 +93,12 @@ export default function NewReminder() {
             <option value="in_app">En la aplicación</option>
           </select>
         </label>
-        <button type="submit" disabled={busy}>
+        <button type="submit" className="button-primary" disabled={busy}>
           {busy ? "Creando..." : "Crear recordatorio"}
         </button>
       </form>
-      {message && <p role="status">{message}</p>}
-      {error && <p className="dashboard-error" role="alert">{error}</p>}
+      {message && <p className="notice" role="status">{message}</p>}
+      {error && <p className="notice notice-error" role="alert">{error}</p>}
     </section>
   );
 }

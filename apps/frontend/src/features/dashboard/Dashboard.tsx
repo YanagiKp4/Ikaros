@@ -2,21 +2,15 @@ import { useEffect, useRef, useState } from "react";
 
 import { ApiError } from "../../api/errors";
 import { apiGet } from "../../api/client";
-
-type Task = {
-  id: string;
-  title: string;
-  status: "pending" | "completed" | string;
-  due_date: string | null;
-};
-
-type Reminder = {
-  id: string;
-  task_id: string;
-  remind_at: string;
-  status: "pending" | "processing" | "sent" | "failed" | "cancelled" | string;
-  channel: "in_app" | "email" | "whatsapp" | "push" | "telegram" | string;
-};
+import { formatChannel, type Reminder, type Task } from "../../api/models";
+import DayArc from "../../components/DayArc";
+import {
+  describeDueDate,
+  formatAgendaDay,
+  formatDay,
+  formatTime,
+  isSameDay,
+} from "../../lib/dates";
 
 type DashboardProps = {
   onNavigate: (view: "tasks" | "reminders") => void;
@@ -27,35 +21,7 @@ function safeLoadError(error: unknown): string {
     return error.message;
   }
 
-  return "No se pudieron cargar los datos del Dashboard.";
-}
-
-function formatDate(value: string | null): string | null {
-  if (!value) {
-    return null;
-  }
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return "Fecha no disponible";
-  }
-
-  return new Intl.DateTimeFormat("es-ES", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
-}
-
-function formatChannel(channel: Reminder["channel"]): string {
-  const labels: Record<string, string> = {
-    in_app: "En la aplicación",
-    email: "Email",
-    whatsapp: "WhatsApp",
-    push: "Push",
-    telegram: "Telegram",
-  };
-
-  return labels[channel] ?? channel;
+  return "No se pudieron cargar los datos.";
 }
 
 export default function Dashboard({ onNavigate }: DashboardProps) {
@@ -135,104 +101,129 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
     );
   const taskTitles = new Map((tasks ?? []).map((task) => [task.id, task.title]));
 
+  const todayReminders = upcomingReminders
+    .filter((reminder) => isSameDay(new Date(reminder.remind_at), new Date()))
+    .map((reminder) => ({
+      id: reminder.id,
+      title: taskTitles.get(reminder.task_id) ?? "Recordatorio",
+      at: new Date(reminder.remind_at),
+    }));
+
+  function describeToday(): string {
+    if (remindersError) {
+      return "No se pudieron cargar tus recordatorios.";
+    }
+    if (reminders === null) {
+      return "Cargando tu día...";
+    }
+    if (todayReminders.length === 0) {
+      return "No te queda ningún recordatorio para hoy.";
+    }
+    return todayReminders.length === 1
+      ? "Te queda un recordatorio para hoy."
+      : `Te quedan ${todayReminders.length} recordatorios para hoy.`;
+  }
+
   return (
-    <section className="dashboard" aria-labelledby="dashboard-title">
-      <header className="dashboard-header">
+    <section className="page" aria-labelledby="dashboard-title">
+      <header className="page-header">
         <div>
-          <p className="eyebrow">Módulo principal</p>
-          <h2 id="dashboard-title">Dashboard</h2>
-          <p>Resumen de tus tareas y próximos recordatorios.</p>
+          <h1 id="dashboard-title">{formatDay(new Date())}</h1>
+          <p className="muted">{describeToday()}</p>
         </div>
-        <button
-          type="button"
-          onClick={() => void loadDashboard()}
-          disabled={loading || refreshing}
-        >
-          {refreshing ? "Actualizando..." : "Actualizar"}
-        </button>
+        <div className="actions">
+          <button
+            type="button"
+            className="button-quiet"
+            onClick={() => void loadDashboard()}
+            disabled={loading || refreshing}
+          >
+            {refreshing ? "Actualizando..." : "Actualizar"}
+          </button>
+          <button
+            type="button"
+            className="button-primary"
+            onClick={() => onNavigate("reminders")}
+          >
+            Nuevo recordatorio
+          </button>
+        </div>
       </header>
 
-      {tasksError && remindersError && (
-        <p className="dashboard-error" role="alert">
-          No se pudieron cargar los datos del Dashboard.
-        </p>
-      )}
+      <DayArc marks={todayReminders} />
 
       {loading ? (
-        <p aria-live="polite">Cargando datos del Dashboard...</p>
+        <p className="muted" aria-live="polite">Cargando datos...</p>
       ) : (
-        <>
-          <section className="dashboard-section" aria-labelledby="task-summary-title">
-            <h3 id="task-summary-title">Resumen de tareas</h3>
-            {tasksError ? (
-              <p className="dashboard-error" role="alert">{tasksError}</p>
-            ) : (
-              <div className="dashboard-summary">
-                <p>
-                  Pendientes: <strong>{pendingTasks.length}</strong>
-                </p>
-                <p>
-                  Completadas: <strong>{completedTasks.length}</strong>
-                </p>
-              </div>
-            )}
-          </section>
-
-          <section className="dashboard-section" aria-labelledby="upcoming-reminders-title">
-            <h3 id="upcoming-reminders-title">Próximos recordatorios</h3>
+        <div className="dashboard-columns">
+          <section aria-labelledby="upcoming-reminders-title">
+            <h2 id="upcoming-reminders-title">Próximos recordatorios</h2>
             {remindersError ? (
-              <p className="dashboard-error" role="alert">{remindersError}</p>
+              <p className="notice notice-error" role="alert">{remindersError}</p>
             ) : upcomingReminders.length === 0 ? (
-              <p>No hay próximos recordatorios pendientes.</p>
+              <p className="empty">
+                Nada programado. Crea un recordatorio y te avisaremos a su hora.
+              </p>
             ) : (
-              <ul className="dashboard-list">
+              <ul className="agenda">
                 {upcomingReminders.map((reminder) => (
                   <li key={reminder.id}>
-                    <strong>
-                      {taskTitles.get(reminder.task_id) ?? "Recordatorio"}
-                    </strong>
-                    <span>{formatDate(reminder.remind_at)}</span>
-                    <span>
-                      {formatChannel(reminder.channel)} · {reminder.status}
-                    </span>
+                    <time dateTime={reminder.remind_at}>
+                      <span>{formatTime(reminder.remind_at)}</span>
+                      <small>{formatAgendaDay(reminder.remind_at)}</small>
+                    </time>
+                    <div>
+                      <strong>
+                        {taskTitles.get(reminder.task_id) ?? "Recordatorio"}
+                      </strong>
+                      <small>{formatChannel(reminder.channel)}</small>
+                    </div>
                   </li>
                 ))}
               </ul>
             )}
           </section>
 
-          <section className="dashboard-section" aria-labelledby="pending-tasks-title">
-            <h3 id="pending-tasks-title">Tareas pendientes</h3>
+          <section aria-labelledby="pending-tasks-title">
+            <h2 id="pending-tasks-title">Tareas pendientes</h2>
             {tasksError ? (
-              <p className="dashboard-error" role="alert">{tasksError}</p>
-            ) : pendingTasks.length === 0 ? (
-              <p>No hay tareas pendientes.</p>
+              <p className="notice notice-error" role="alert">{tasksError}</p>
             ) : (
-              <ul className="dashboard-list">
-                {pendingTasks.map((task) => (
-                  <li key={task.id}>
-                    <strong>{task.title}</strong>
-                    <span>
-                      {formatDate(task.due_date) ?? "Sin fecha de vencimiento"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <>
+                {pendingTasks.length === 0 ? (
+                  <p className="empty">No tienes tareas pendientes.</p>
+                ) : (
+                  <ul className="task-list">
+                    {pendingTasks.map((task) => {
+                      const due = describeDueDate(task.due_date);
+                      return (
+                        <li key={task.id}>
+                          <strong>{task.title}</strong>
+                          <small className={due.late ? "is-late" : undefined}>
+                            {due.text}
+                          </small>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {tasks !== null && tasks.length > 0 && (
+                  <p className="tally">
+                    {pendingTasks.length}{" "}
+                    {pendingTasks.length === 1 ? "pendiente" : "pendientes"} y{" "}
+                    {completedTasks.length}{" "}
+                    {completedTasks.length === 1 ? "completada" : "completadas"}
+                  </p>
+                )}
+                <div className="actions">
+                  <button type="button" onClick={() => onNavigate("tasks")}>
+                    Ver tareas
+                  </button>
+                </div>
+              </>
             )}
           </section>
-
-          <section className="dashboard-section" aria-labelledby="quick-access-title">
-            <h3 id="quick-access-title">Accesos rápidos</h3>
-            <div className="dashboard-actions">
-              <button type="button" onClick={() => onNavigate("tasks")}>
-                Ver tareas
-              </button>
-              <button type="button" onClick={() => onNavigate("reminders")}>
-                Ver recordatorios
-              </button>
-            </div>
-          </section>
-        </>
+        </div>
       )}
     </section>
   );

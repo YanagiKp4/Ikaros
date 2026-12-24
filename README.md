@@ -24,8 +24,8 @@ El backend actual incluye:
 - Reminders con operaciones de consulta, creacion, actualizacion y eliminacion.
 - Un reminder worker independiente que procesa reminders vencidos por lotes.
 - Entrega de reminders por Telegram y vinculacion de la cuenta mediante un enlace.
-- Un frontend React en `apps/frontend` con sesion, Dashboard, creacion de
-  recordatorios y vinculacion de Telegram.
+- Un frontend React en `apps/frontend` con sesion, recuperacion de contrasena,
+  Dashboard, tareas, recordatorios y vinculacion de Telegram.
 - Una suite de tests para autenticacion, tareas, reminders, schemas, routers y worker.
 
 Calendar, IA, Memory, email, push, WhatsApp, Android e iOS no estan implementados actualmente.

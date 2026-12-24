@@ -57,44 +57,55 @@ export default function TelegramSettings() {
   }, []);
 
   return (
-    <section className="dashboard-section" aria-labelledby="telegram-title">
-      <h2 id="telegram-title">Telegram</h2>
-      {error && <p className="dashboard-error" role="alert">{error}</p>}
-      {linked === true && (
-        <>
-          <p>Tu cuenta está vinculada. Los recordatorios llegarán a tu chat.</p>
-          <div className="dashboard-actions">
-            <button type="button" disabled={busy} onClick={() => void run(unlink)}>
-              Desvincular
-            </button>
-          </div>
-        </>
-      )}
-      {linked === false && !linkUrl && (
-        <>
-          <p>Vincula tu cuenta para recibir los recordatorios en Telegram.</p>
-          <div className="dashboard-actions">
-            <button type="button" disabled={busy} onClick={() => void run(createLink)}>
-              Vincular Telegram
-            </button>
-          </div>
-        </>
-      )}
-      {linked === false && linkUrl && (
-        <>
-          <p>
-            <a href={linkUrl} target="_blank" rel="noreferrer">
-              Abre el bot en Telegram
-            </a>{" "}
-            y pulsa Iniciar. El enlace vence en 15 minutos.
-          </p>
-          <div className="dashboard-actions">
-            <button type="button" disabled={busy} onClick={() => void run(loadStatus)}>
-              Ya pulsé Iniciar
-            </button>
-          </div>
-        </>
-      )}
+    <section className="settings-group" aria-labelledby="telegram-title">
+      <div>
+        <h2 id="telegram-title">Telegram</h2>
+        <p className="muted">El chat donde recibes tus recordatorios.</p>
+      </div>
+      <div className="settings-body">
+        {error && <p className="notice notice-error" role="alert">{error}</p>}
+        {linked === null && !error && <p className="muted">Consultando...</p>}
+        {linked === true && (
+          <>
+            <p>Tu cuenta está vinculada. Los recordatorios llegarán a tu chat.</p>
+            <div className="actions">
+              <button type="button" disabled={busy} onClick={() => void run(unlink)}>
+                Desvincular
+              </button>
+            </div>
+          </>
+        )}
+        {linked === false && !linkUrl && (
+          <>
+            <p>Vincula tu cuenta para recibir los recordatorios en Telegram.</p>
+            <div className="actions">
+              <button
+                type="button"
+                className="button-primary"
+                disabled={busy}
+                onClick={() => void run(createLink)}
+              >
+                Vincular Telegram
+              </button>
+            </div>
+          </>
+        )}
+        {linked === false && linkUrl && (
+          <>
+            <p>
+              <a href={linkUrl} target="_blank" rel="noreferrer">
+                Abre el bot en Telegram
+              </a>{" "}
+              y pulsa Iniciar. El enlace vence en 15 minutos.
+            </p>
+            <div className="actions">
+              <button type="button" disabled={busy} onClick={() => void run(loadStatus)}>
+                Ya pulsé Iniciar
+              </button>
+            </div>
+          </>
+        )}
+      </div>
     </section>
   );
 }
