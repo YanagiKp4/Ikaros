@@ -205,7 +205,8 @@ textarea:hover {
   border-color: var(--mist);
 }
 
-input::placeholder {
+input::placeholder,
+textarea::placeholder {
   color: var(--mist);
   opacity: 1;
 }
@@ -508,6 +509,73 @@ input[type="checkbox"]:checked::before {
   min-height: 14rem;
   max-height: 70vh;
   field-sizing: content;
+}
+
+/* Asistente */
+
+.chat {
+  display: grid;
+  gap: 1rem;
+  max-width: 46rem;
+}
+
+.chat-log {
+  display: grid;
+  gap: 1rem;
+}
+
+.chat-log li {
+  display: grid;
+  justify-items: start;
+  gap: 0.25rem;
+}
+
+.chat-log .is-mine {
+  justify-items: end;
+}
+
+.chat-text {
+  max-width: min(100%, 34rem);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.is-mine .chat-text {
+  padding: 0.6rem 0.95rem;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--raised);
+}
+
+.is-undone .chat-text {
+  color: var(--mist);
+  text-decoration: line-through;
+}
+
+.chat-log .button-quiet {
+  min-height: 0;
+  padding: 0.2rem 0;
+  color: var(--wax);
+}
+
+.chat-form {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.6rem;
+  padding: 0.75rem 0 1rem;
+  background: var(--sea);
+}
+
+.chat-form textarea {
+  max-height: 12rem;
+  field-sizing: content;
+  resize: none;
+}
+
+.chat-form button {
+  min-height: 2.9rem;
 }
 
 /* Archivos */

@@ -7,6 +7,17 @@ import httpx
 from postgrest import APIError
 from supabase import Client
 
+from apps.backend.app.core.config import ASSISTANT_TIME_ZONE
+from apps.backend.app.services.ai_service import (
+    AiError,
+    AiNotConfigured,
+    AiQuotaExceeded,
+)
+from apps.backend.app.services.assistant_service import (
+    Assistant,
+    get_assistant,
+    undo_message,
+)
 from apps.backend.app.services.telegram_service import hash_link_code
 from apps.backend.app.workers.reminder_processor import (
     DeliveryResult,
@@ -27,6 +38,8 @@ logger = logging.getLogger(__name__)
 # httpx registra cada URL en nivel INFO, y la URL de Telegram incluye el token.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
+
+MAX_REQUEST_LENGTH = 2000
 
 UPDATE_TYPES = ["message", "callback_query"]
 
@@ -73,6 +86,11 @@ class TelegramBot:
             "message_id": message_id,
             "text": text,
         })
+
+    def show_typing(self, chat_id: int):
+        return self._call(
+            "sendChatAction", {"chat_id": chat_id, "action": "typing"}
+        )
 
     def answer_button(self, query_id: str, text: str):
         return self._call(
@@ -196,10 +214,12 @@ class TelegramInbox:
         client: Client,
         bot: TelegramBot,
         webhook_url: str | None = None,
+        assistant: Assistant | None = None,
     ):
         self.client = client
         self.bot = bot
         self.webhook_url = webhook_url
+        self.assistant = assistant or get_assistant()
         self._webhook_ready = False
         self._offset: int | None = None
 
@@ -227,14 +247,15 @@ class TelegramInbox:
             self._handle_file(message, attachment)
             return
 
-        text = message.get("text", "")
-        if (
-            message.get("chat", {}).get("type") != "private"
-            or text.split(" ")[0] != "/start"
-        ):
+        text = message.get("text", "").strip()
+        if message.get("chat", {}).get("type") != "private" or not text:
             return
 
         chat_id = message["chat"]["id"]
+        if text.split(" ")[0] != "/start":
+            self._handle_request(chat_id, text)
+            return
+
         try:
             reply = self._link(chat_id, text.removeprefix("/start").strip())
         except Exception:
@@ -245,6 +266,61 @@ class TelegramInbox:
             self.bot.send_message(chat_id, reply)
         except (TelegramError, httpx.TransportError):
             logger.warning("Failed to reply to a Telegram /start message")
+
+    def _handle_request(self, chat_id: int, text: str):
+        buttons = None
+        try:
+            reply, buttons = self._ask_assistant(chat_id, text)
+        except AiNotConfigured:
+            reply = "El asistente todavía no está activado."
+        except AiQuotaExceeded:
+            reply = (
+                "Se acabó el uso gratuito del asistente por hoy. Vuelve a las "
+                "7 p. m. de Lima. Tus recordatorios siguen llegando."
+            )
+        except AiError:
+            logger.warning("The assistant did not answer", exc_info=True)
+            reply = "El asistente no respondió. Escríbeme otra vez en un momento."
+        except Exception:
+            logger.exception("Failed to process a Telegram request")
+            reply = "Algo falló y no sé si se guardó. Revísalo en Ikaros."
+
+        try:
+            self.bot.send_message(chat_id, reply, buttons)
+        except (TelegramError, httpx.TransportError):
+            logger.warning("Failed to send an assistant reply")
+
+    def _ask_assistant(self, chat_id: int, text: str) -> tuple[str, list | None]:
+        user_id = self._find_user(chat_id)
+        if user_id is None:
+            return "Vincula este chat desde Configuración en Ikaros.", None
+        if len(text) > MAX_REQUEST_LENGTH:
+            return "Es demasiado largo. Mándamelo en partes.", None
+
+        try:
+            self.bot.show_typing(chat_id)
+        except (TelegramError, httpx.TransportError):
+            logger.warning("Failed to show the typing status")
+
+        answer = self.assistant.reply(
+            self.client, user_id, text, ASSISTANT_TIME_ZONE
+        )[1]
+        # Telegram admite hasta 4096 caracteres por mensaje.
+        return answer["content"][:4000], (
+            [[{"text": "↩️ Deshacer", "callback_data": f"undo:{answer['id']}"}]]
+            if answer["actions"] else None
+        )
+
+    def _find_user(self, chat_id: int) -> str | None:
+        accounts = (
+            self.client
+            .table("telegram_accounts")
+            .select("user_id")
+            .eq("chat_id", chat_id)
+            .execute()
+            .data
+        )
+        return accounts[0]["user_id"] if accounts else None
 
     def _handle_file(self, message: dict, attachment: Attachment):
         try:
@@ -290,18 +366,14 @@ class TelegramInbox:
         self, chat_id: int, action: str, reminder_id: str
     ) -> tuple[str, str | None]:
         """Devuelve el aviso breve y el texto que reemplaza al mensaje."""
-        accounts = (
-            self.client
-            .table("telegram_accounts")
-            .select("user_id")
-            .eq("chat_id", chat_id)
-            .execute()
-            .data
-        )
-        if not accounts:
+        user_id = self._find_user(chat_id)
+        if user_id is None:
             return "Este chat ya no está vinculado a Ikaros.", None
 
-        user_id = accounts[0]["user_id"]
+        if action == "undo":
+            message = undo_message(self.client, reminder_id, user_id)
+            return "Deshecho", f"↩️ Deshecho:\n{message['content']}"[:4000]
+
         reminders = (
             self.client
             .table("reminders")

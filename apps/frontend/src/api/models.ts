@@ -29,6 +29,15 @@ export type Note = {
   updated_at: string;
 };
 
+export type AssistantMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  can_undo: boolean;
+  undone: boolean;
+  created_at: string;
+};
+
 export type StoredFile = {
   id: string;
   name: string;

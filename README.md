@@ -28,13 +28,15 @@ El backend actual incluye:
 - Entrega de reminders por Telegram y vinculacion de la cuenta mediante un enlace.
 - Reminders que se repiten cada dia, semana o mes, con botones de Telegram para
   completarlos o posponerlos.
+- Un asistente por texto, en la web y en Telegram, que crea tareas, reminders y notas,
+  completa tareas y cancela avisos. Cada cambio se puede deshacer.
 - Los documentos, fotos, audios y videos que se envian al bot se guardan en Archivos,
   hasta 20 MB cada uno.
 - Un frontend React en `apps/frontend` con sesion, recuperacion de contrasena,
-  Dashboard, tareas, notas, archivos, recordatorios y vinculacion de Telegram.
+  Dashboard, asistente, tareas, notas, archivos, recordatorios y vinculacion de Telegram.
 - Una suite de tests para autenticacion, tareas, reminders, schemas, routers y worker.
 
-Calendar, IA, Memory, email, push, WhatsApp, Android e iOS no estan implementados actualmente.
+Calendar, Memory, email, push, WhatsApp, Android e iOS no estan implementados actualmente.
 
 ## Arquitectura actual
 
@@ -106,6 +108,10 @@ valores reales en el repositorio.
 - `SUPABASE_WORKER_KEY`: clave privilegiada usada exclusivamente por el worker.
 - `TELEGRAM_BOT_TOKEN`: token del bot, usado exclusivamente por el worker.
 - `TELEGRAM_BOT_USERNAME`: nombre del bot, usado por la API para crear el enlace.
+- `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_AI_TOKEN`: cuenta y clave de Cloudflare
+  Workers AI para el asistente. Sin ellas, el asistente queda apagado.
+- `ASSISTANT_TIME_ZONE`: zona horaria de los pedidos por Telegram
+  (`America/Lima` si no se indica).
 - `REMINDER_WORKER_INTERVAL_SECONDS`: intervalo positivo entre ciclos del worker.
 - `REMINDER_WORKER_BATCH_SIZE`: cantidad positiva maxima de reminders por ciclo.
 
@@ -136,6 +142,17 @@ no quepa. Un archivo guardado no se modifica nunca: el respaldo depende de eso.
 
 El worker lee los mensajes del bot en cada ciclo, asi que solo debe haber un worker
 en ejecucion por bot.
+
+## Asistente
+
+El modelo es Gemma 4 en Cloudflare Workers AI. Solo elige que accion ejecutar: la API
+valida los datos, hace el cambio y escribe el resumen. Cada mensaje envia a Cloudflare
+los titulos y fechas de las tareas pendientes y los ultimos mensajes de la conversacion.
+
+El plan gratuito incluye 10.000 neuronas por dia y se renueva a las 00:00 UTC. Al
+agotarse, el asistente avisa y no hay cobro.
+
+La clave se crea en el panel de Cloudflare, en Workers AI, "Use REST API".
 
 ## Publicacion sin costo
 
@@ -234,7 +251,6 @@ el procesamiento. Se detiene al recibir `KeyboardInterrupt`.
 
 Pendiente, sin orden definitivo:
 
-- Asistente por texto en la web y Telegram.
 - Audios, imagenes y documentos.
 - Memoria y busqueda.
 - Calendario.

@@ -98,6 +98,12 @@ TELEGRAM_BOT_USERNAME = os.getenv("TELEGRAM_BOT_USERNAME", "").lstrip("@")
 _PUBLIC_URL = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
 TELEGRAM_WEBHOOK_URL = f"{_PUBLIC_URL}/worker/telegram" if _PUBLIC_URL else None
 
+# Sin estos dos valores, el asistente queda apagado y lo demás funciona igual.
+CLOUDFLARE_ACCOUNT_ID = os.getenv("CLOUDFLARE_ACCOUNT_ID")
+CLOUDFLARE_AI_TOKEN = os.getenv("CLOUDFLARE_AI_TOKEN")
+# Telegram no dice la zona horaria de quien escribe; la web sí.
+ASSISTANT_TIME_ZONE = os.getenv("ASSISTANT_TIME_ZONE", "America/Lima")
+
 REMINDER_WORKER_INTERVAL_SECONDS = _positive_float(
     "REMINDER_WORKER_INTERVAL_SECONDS",
     "10"
