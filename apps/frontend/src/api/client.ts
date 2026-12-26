@@ -99,12 +99,12 @@ export async function apiRequest<T>(
 }
 
 // fetch no informa del avance de una subida; XMLHttpRequest sí.
-export async function apiUpload(
+export async function apiUpload<T>(
   path: string,
   file: File,
   onProgress: (fraction: number) => void,
   signal: AbortSignal,
-): Promise<void> {
+): Promise<T> {
   const accessToken = await getCurrentAccessToken();
 
   return new Promise((resolve, reject) => {
@@ -114,6 +114,7 @@ export async function apiUpload(
     }
 
     const request = new XMLHttpRequest();
+    request.responseType = "json";
     request.open("POST", `${apiBaseUrl}${path}`);
     request.setRequestHeader("Authorization", `Bearer ${accessToken}`);
     request.setRequestHeader(
@@ -127,7 +128,7 @@ export async function apiUpload(
     };
     request.onload = () => {
       if (request.status >= 200 && request.status < 300) {
-        resolve();
+        resolve(request.response as T);
       } else {
         reject(apiErrorFromStatus(request.status));
       }

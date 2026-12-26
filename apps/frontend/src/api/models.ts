@@ -46,6 +46,8 @@ export type StoredFile = {
   caption: string | null;
   source: "web" | "telegram";
   created_at: string;
+  text_status: "pending" | "ready" | "empty" | "failed" | "unsupported";
+  summary: string | null;
 };
 
 export type StorageUsage = { used: number; total: number };

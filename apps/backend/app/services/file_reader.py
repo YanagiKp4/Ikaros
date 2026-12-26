@@ -142,21 +142,19 @@ def _clean(text: str) -> str:
 
 
 def _read_text(path: Path) -> str:
-    # Cada carácter ocupa hasta cuatro bytes. El de más permite saber si sobró texto.
+    # Cada carácter ocupa hasta cuatro bytes. Los de más permiten saber si sobró texto.
     with path.open("rb") as content:
         data = content.read(MAX_CONTENT_LENGTH * 4 + 4)
-    encodings = (
-        ("utf-16",) if data[:2] in (b"\xff\xfe", b"\xfe\xff")
-        else ("utf-8-sig", "cp1252")
-    )
-    for encoding in encodings:
-        try:
-            return data.decode(encoding)
-        except UnicodeDecodeError as error:
-            # Un corte a mitad de la última letra no cambia la codificación.
-            if error.start >= len(data) - 4 and error.start > 0:
-                return data[:error.start].decode(encoding)
-    return data.decode(encodings[-1], errors="replace")
+        is_cut = bool(content.read(1))
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return data.decode("utf-16", errors="replace")
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        # El corte pudo caer a mitad de la última letra.
+        if is_cut and error.start >= len(data) - 4:
+            return data[:error.start].decode("utf-8-sig")
+    return data.decode("cp1252", errors="replace")
 
 
 def _summarize(ai: WorkersAi, text: str) -> str:

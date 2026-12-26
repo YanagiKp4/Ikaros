@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { apiDelete, apiGet, apiPost } from "../../api/client";
+import { apiDelete, apiGet, apiPost, apiUpload } from "../../api/client";
 import { ApiError } from "../../api/errors";
 import type { AssistantMessage } from "../../api/models";
 import { errorText } from "../../api/useApiList";
 import DeleteButton from "../../components/DeleteButton";
+import { formatSize, MAX_FILE_BYTES } from "../../lib/files";
 
 const examples = [
   "Recuérdame pagar la luz cada día 5 a las 9",
@@ -27,14 +28,34 @@ function sendError(cause: unknown): string {
   return errorText(cause, "No se pudo enviar el mensaje.");
 }
 
+// Si falla el asistente, y no la subida, el archivo ya está en Archivos.
+function wasFileSaved(cause: unknown): boolean {
+  return cause instanceof ApiError && [429, 503, 504].includes(cause.status);
+}
+
+function fileError(cause: unknown): string {
+  if (wasFileSaved(cause)) {
+    return `${sendError(cause)} El archivo quedó guardado en Archivos.`;
+  }
+  if (cause instanceof ApiError && cause.status === 507) {
+    return "El archivo no cabe en el espacio que queda. Borra alguno en Archivos.";
+  }
+  return errorText(cause, "No se pudo enviar el archivo.");
+}
+
 export default function Assistant() {
   const [messages, setMessages] = useState<AssistantMessage[] | null>(null);
   const [text, setText] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   // El mensaje que espera respuesta se muestra antes de quedar guardado.
   const [sending, setSending] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const uploadRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => uploadRef.current?.abort(), []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -58,24 +79,58 @@ export default function Assistant() {
 
   async function send(value: string) {
     const content = value.trim();
-    if (!content || sending || messages === null) {
+    if ((!content && !file) || sending || messages === null) {
       return;
     }
 
-    setSending(content);
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    setSending(file ? `📎 ${file.name}\n${content}`.trim() : content);
     setText("");
+    setFile(null);
     setError(null);
     try {
-      const added = await apiPost<AssistantMessage[]>("/assistant/messages", {
-        text: content,
-        time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      });
+      const added = file
+        ? await sendFile(file, content, timeZone)
+        : await apiPost<AssistantMessage[]>("/assistant/messages", {
+            text: content,
+            time_zone: timeZone,
+          });
       setMessages((current) => [...(current ?? []), ...(added ?? [])]);
     } catch (cause) {
-      setError(sendError(cause));
+      setError(file ? fileError(cause) : sendError(cause));
       setText(content);
+      // Volver a enviarlo lo guardaría dos veces.
+      setFile(wasFileSaved(cause) ? null : file);
     }
     setSending(null);
+  }
+
+  function sendFile(attached: File, content: string, timeZone: string) {
+    const controller = new AbortController();
+    uploadRef.current = controller;
+    const query = new URLSearchParams({
+      name: attached.name,
+      text: content,
+      time_zone: timeZone,
+    });
+    return apiUpload<AssistantMessage[]>(
+      `/assistant/messages/file?${query}`,
+      attached,
+      () => {},
+      controller.signal,
+    );
+  }
+
+  function attach(attached: File | undefined) {
+    if (!attached) {
+      return;
+    }
+    if (attached.size === 0 || attached.size > MAX_FILE_BYTES) {
+      setError(`El archivo está vacío o supera los ${formatSize(MAX_FILE_BYTES)}.`);
+      return;
+    }
+    setError(null);
+    setFile(attached);
   }
 
   async function change(action: () => Promise<void>, fallback: string) {
@@ -116,7 +171,8 @@ export default function Assistant() {
         <div>
           <h1 id="assistant-title">Asistente</h1>
           <p className="muted">
-            Pídele tareas, recordatorios o notas. También responde en Telegram.
+            Pídele tareas, recordatorios o notas, o envíale un audio, una foto o un
+            documento. También responde en Telegram.
           </p>
         </div>
         {messages !== null && messages.length > 0 && (
@@ -180,7 +236,9 @@ export default function Assistant() {
                 <p className="chat-text">{sending}</p>
               </li>
               <li>
-                <p className="muted">Pensando...</p>
+                <p className="muted">
+                  {sending.startsWith("📎") ? "Leyendo el archivo..." : "Pensando..."}
+                </p>
               </li>
             </>
           )}
@@ -189,11 +247,39 @@ export default function Assistant() {
           <p className="notice notice-error" role="alert">{error}</p>
         )}
         <form className="chat-form" onSubmit={handleSubmit}>
+          {file && (
+            <div className="chat-attachment">
+              <span>📎 {file.name}</span>
+              <button
+                type="button"
+                className="button-quiet"
+                onClick={() => setFile(null)}
+              >
+                Quitar
+              </button>
+            </div>
+          )}
+          <input
+            ref={fileRef}
+            type="file"
+            hidden
+            onChange={(event) => {
+              attach(event.target.files?.[0]);
+              event.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            disabled={sending !== null || messages === null}
+            onClick={() => fileRef.current?.click()}
+          >
+            Adjuntar
+          </button>
           <textarea
             rows={1}
             maxLength={2000}
             aria-label="Tu mensaje"
-            placeholder="Escribe un pedido"
+            placeholder={file ? "Qué hago con él (opcional)" : "Escribe un pedido"}
             value={text}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {

@@ -561,11 +561,19 @@ input[type="checkbox"]:checked::before {
   position: sticky;
   bottom: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: end;
   gap: 0.6rem;
   padding: 0.75rem 0 1rem;
   background: var(--sea);
+}
+
+.chat-attachment {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
 }
 
 .chat-form textarea {
@@ -621,6 +629,23 @@ input[type="checkbox"]:checked::before {
 }
 
 .file-caption {
+  white-space: pre-line;
+}
+
+.file-summary {
+  max-width: 44rem;
+  overflow-wrap: anywhere;
+}
+
+.file-text {
+  grid-column: 1 / -1;
+  max-height: 24rem;
+  margin-top: 0.5rem;
+  padding: 1rem;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--sky);
+  overflow-wrap: anywhere;
   white-space: pre-line;
 }
 
