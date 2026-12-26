@@ -130,6 +130,9 @@ en ejecucion por bot.
 ## Publicacion sin costo
 
 - La web se publica en Cloudflare con `apps/frontend/wrangler.jsonc`.
+  Cloudflare construye cada cambio de `main`: carpeta `apps/frontend`, comando
+  `npm run build` y despliegue `npx wrangler deploy`. Necesita la aplicacion
+  "Cloudflare Workers and Pages" instalada en GitHub con acceso a este repositorio.
 - La API se publica en el plan gratuito de Render con `render.yaml`.
 - Supabase Cron llama cada minuto a `POST /worker/run`, que envia los reminders
   pendientes. No hace falta un worker aparte.
@@ -219,12 +222,13 @@ el procesamiento. Se detiene al recibir `KeyboardInterrupt`.
 
 ## Roadmap
 
-### Futuro / Roadmap
+Pendiente, sin orden definitivo:
 
-- Calendar.
-- IA y assistant tools.
-- Memory.
-- Notificaciones avanzadas.
-- Android.
-- WhatsApp.
-- iOS.
+- Asistente por texto en la web y Telegram.
+- Archivos.
+- Audios, imagenes y documentos.
+- Memoria y busqueda.
+- Calendario.
+- App instalable desde el navegador.
+
+WhatsApp y las tiendas de apps quedan fuera porque cobran.
