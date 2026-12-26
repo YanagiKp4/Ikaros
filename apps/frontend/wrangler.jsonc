@@ -1,6 +1,9 @@
 {
   "name": "ikaros",
   "compatibility_date": "2026-12-23",
+  // Sin direcciones de prueba: Cloudflare las publicaria en los PR de este repo publico.
+  "workers_dev": true,
+  "preview_urls": false,
   "assets": {
     "directory": "./dist/",
     "not_found_handling": "single-page-application"
