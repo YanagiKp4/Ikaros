@@ -17,6 +17,7 @@ from apps.backend.app.services.assistant_service import (
     FILE_MARK,
     FILE_ONLY_ANSWER,
     Assistant,
+    can_undo,
     get_assistant,
     undo_message,
 )
@@ -313,7 +314,7 @@ class TelegramInbox:
         )[1]
         return answer["content"], (
             [[{"text": "↩️ Deshacer", "callback_data": f"undo:{answer['id']}"}]]
-            if answer["actions"] else None
+            if can_undo(answer) else None
         )
 
     def _find_user(self, chat_id: int) -> str | None:

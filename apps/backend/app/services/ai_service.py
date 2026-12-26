@@ -45,7 +45,9 @@ class WorkersAi:
             transport=transport,
         )
 
-    def chat(self, messages: list[dict], tools: list[dict]) -> dict:
+    def chat(
+        self, messages: list[dict], tools: list[dict] | None = None
+    ) -> dict:
         """Devuelve el mensaje del modelo: texto, herramientas o ambos."""
         if not self.configured:
             raise AiNotConfigured
@@ -54,7 +56,7 @@ class WorkersAi:
             response = self._http.post("chat/completions", json={
                 "model": MODEL,
                 "messages": messages,
-                "tools": tools,
+                **({"tools": tools} if tools else {}),
                 "temperature": 0.1,
                 "max_completion_tokens": 1000,
                 "chat_template_kwargs": {"enable_thinking": False},

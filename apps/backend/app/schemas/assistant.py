@@ -1,5 +1,5 @@
 from datetime import date, datetime, time
-from typing import Annotated
+from typing import Annotated, Literal
 from unicodedata import combining, normalize
 from zoneinfo import ZoneInfo
 
@@ -110,3 +110,11 @@ class NewNote(ToolArguments):
 
 class TaskNumber(ToolArguments):
     number: int
+
+
+class SavedSearch(ToolArguments):
+    words: str = Field(min_length=1)
+
+
+class RecentItems(ToolArguments):
+    kind: Literal["all", "note", "task", "file"] = "all"

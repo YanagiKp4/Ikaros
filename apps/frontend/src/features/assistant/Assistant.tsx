@@ -10,6 +10,7 @@ const examples = [
   "Recuérdame pagar la luz cada día 5 a las 9",
   "Anota que la clave del wifi es girasol22",
   "¿Qué tengo pendiente?",
+  "¿Cuál es la clave del wifi?",
 ];
 
 function sendError(cause: unknown): string {
@@ -116,7 +117,8 @@ export default function Assistant() {
         <div>
           <h1 id="assistant-title">Asistente</h1>
           <p className="muted">
-            Pídele tareas, recordatorios o notas. También responde en Telegram.
+            Pídele tareas, recordatorios o notas, o pregúntale por algo que
+            guardaste. También responde en Telegram.
           </p>
         </div>
         {messages !== null && messages.length > 0 && (
@@ -193,7 +195,7 @@ export default function Assistant() {
             rows={1}
             maxLength={2000}
             aria-label="Tu mensaje"
-            placeholder="Escribe un pedido"
+            placeholder="Escribe un pedido o una pregunta"
             value={text}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
