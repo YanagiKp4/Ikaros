@@ -4,30 +4,32 @@ from unicodedata import combining, normalize
 from zoneinfo import ZoneInfo
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     BeforeValidator,
     ConfigDict,
     Field,
-    field_validator,
 )
 
 from apps.backend.app.schemas.reminder import ReminderRepeat
+
+
+def _known_time_zone(value: str) -> str:
+    try:
+        ZoneInfo(value)
+    except (KeyError, OSError, ValueError) as error:
+        raise ValueError("Zona horaria desconocida") from error
+    return value
+
+
+TimeZoneName = Annotated[str, AfterValidator(_known_time_zone)]
 
 
 class AssistantRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     text: str = Field(min_length=1, max_length=2000, pattern=r"\S")
-    time_zone: str
-
-    @field_validator("time_zone")
-    @classmethod
-    def validate_time_zone(cls, value: str) -> str:
-        try:
-            ZoneInfo(value)
-        except (KeyError, OSError, ValueError) as error:
-            raise ValueError("Zona horaria desconocida") from error
-        return value
+    time_zone: TimeZoneName
 
 
 class AssistantMessageResponse(BaseModel):
@@ -95,6 +97,12 @@ class NewReminder(ToolArguments):
     repeat: ReminderRepeat | None = None
     # Tarea que ya existe, por su número en la lista de pendientes.
     number: int | None = None
+
+
+class FileDate(ToolArguments):
+    title: str = Field(min_length=3)
+    day: SpokenDay
+    due_time: time | None = None
 
 
 class MovedReminder(ToolArguments):

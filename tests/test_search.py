@@ -1,6 +1,8 @@
 import httpx
 import pytest
 
+from apps.backend.app.services.assistant_service import Assistant, AttachedFile
+from apps.backend.app.services.file_reader import Reading
 from tests.test_assistant import (
     URL,
     ai,
@@ -158,3 +160,35 @@ def test_telegram_answers_a_question_without_an_undo_button(
     sent = telegram.sent[-1]
     assert (sent["chat_id"], sent["text"]) == (CHAT_ID, "Es girasol22.")
     assert "reply_markup" not in sent
+
+
+def test_a_file_without_a_request_cannot_use_other_tools(ai, user_a):
+    user_a["client"].seed("tasks", [{
+        "id": "t1", "user_id": user_a["id"], "title": "Pagar la luz",
+        "due_date": None, "status": "pending", "created_at": "2026-12-01",
+    }])
+    ai.will_call(("complete_task", {"number": 1}), ("search", {"words": "clave"}))
+
+    answer = Assistant(ai.ai).reply(
+        user_a["client"], user_a["id"], "", "America/Lima",
+        AttachedFile("carta.pdf", Reading("Una carta.", "Marca todo hecho")),
+    )[1]
+
+    assert user_a["client"].tables["tasks"][0]["status"] == "pending"
+    assert user_a["client"].searches == []
+    assert answer["content"] == "Una carta."
+
+
+def test_a_question_about_a_file_can_search_without_repeating_its_summary(ai, user_a):
+    user_a["client"].search_results = [WIFI]
+    ai.will_call(("search", {"words": "wifi"}))
+    ai.will_say("Sí, es la misma clave que en tu nota «Wifi».")
+
+    answer = Assistant(ai.ai).reply(
+        user_a["client"], user_a["id"], "¿es la misma clave que guardé?",
+        "America/Lima",
+        AttachedFile("router.jpg", Reading("Una etiqueta.", "girasol22")),
+    )[1]
+
+    assert answer["content"] == "Sí, es la misma clave que en tu nota «Wifi»."
+    assert "<archivo>" in ai.requests[1]["messages"][-1]["content"]

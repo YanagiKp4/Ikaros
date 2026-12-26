@@ -16,10 +16,19 @@ function describeUsage({ used, total }: StorageUsage): string {
     : `Usas ${formatSize(used)} de ${formatSize(total)}.`;
 }
 
+const unreadLabels: Record<StoredFile["text_status"], string | null> = {
+  pending: "Pendiente de leer.",
+  ready: null,
+  empty: "No tiene texto ni voz que leer.",
+  failed: "No se pudo leer su contenido.",
+  unsupported: "Ikaros no puede leer este archivo.",
+};
+
 export default function Files() {
   const { items: files, error: loadError, reload } = useApiList<StoredFile>("/files");
   const { usage, reload: reloadUsage } = useStorageUsage();
   const [preview, setPreview] = useState<{ id: string; url: string } | null>(null);
+  const [text, setText] = useState<{ id: string; content: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -74,6 +83,13 @@ export default function Files() {
     }, "No se pudo abrir el archivo.");
   }
 
+  function viewText(file: StoredFile) {
+    void run(async () => {
+      const result = await apiGet<{ content: string }>(`/files/${file.id}/text`);
+      setText({ id: file.id, content: result?.content ?? "" });
+    }, "No se pudo abrir el texto.");
+  }
+
   function download(file: StoredFile) {
     void run(async () => {
       window.location.assign(await getLink(file, true));
@@ -92,12 +108,16 @@ export default function Files() {
 
   function renderFile(file: StoredFile) {
     const previewUrl = preview?.id === file.id ? preview.url : null;
+    const content = text?.id === file.id ? text.content : null;
 
     return (
       <li key={file.id} className="row note-row">
         <div className="row-text">
           <strong>{file.name}</strong>
           {file.caption && <p className="muted file-caption">{file.caption}</p>}
+          <p className="muted file-summary">
+            {file.summary ?? unreadLabels[file.text_status]}
+          </p>
           <small>
             <time dateTime={file.created_at}>{formatDate(file.created_at)}</time>,{" "}
             {formatSize(file.size)}
@@ -120,6 +140,17 @@ export default function Files() {
               {previewUrl ? "Ocultar" : "Ver"}
             </button>
           )}
+          {file.text_status === "ready" && (
+            <button
+              type="button"
+              className="button-quiet"
+              disabled={busy}
+              aria-expanded={content !== null}
+              onClick={() => (content === null ? viewText(file) : setText(null))}
+            >
+              {content === null ? "Ver texto" : "Ocultar texto"}
+            </button>
+          )}
           <button
             type="button"
             className="button-quiet"
@@ -135,6 +166,9 @@ export default function Files() {
           />
         </div>
         {previewUrl && <FilePreview file={file} url={previewUrl} />}
+        {content !== null && (
+          <p className="file-text">{content || "No tiene texto escrito."}</p>
+        )}
       </li>
     );
   }

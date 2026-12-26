@@ -32,6 +32,8 @@ El backend actual incluye:
   completa tareas y cancela avisos. Cada cambio se puede deshacer.
 - Los documentos, fotos, audios y videos que se envian al bot se guardan en Archivos,
   hasta 20 MB cada uno.
+- Lectura de audios, imagenes y documentos: una nota de voz se atiende como un pedido, y
+  de una foto o un documento se crean las tareas y reminders que hagan falta.
 - Un frontend React en `apps/frontend` con sesion, recuperacion de contrasena,
   Dashboard, asistente, tareas, notas, archivos, recordatorios y vinculacion de Telegram.
 - Una suite de tests para autenticacion, tareas, reminders, schemas, routers y worker.
@@ -131,6 +133,18 @@ la tabla `files`. La web lo abre con enlaces que vencen en una hora. `storage_us
 fija el tope en 900 MB, por debajo del 1 GB del plan gratuito, y la API rechaza lo que
 no quepa. Un archivo guardado no se modifica nunca: el respaldo depende de eso.
 
+Lo que se lee de cada archivo queda en `file_texts`: un resumen y el texto. Un trigger lo
+deja pendiente al guardarlo. Si llega por Telegram o por el asistente, se lee en el
+momento; los demas los lee `POST /worker/run`, uno por minuto.
+
+| Archivo | Como se lee | Limite |
+| --- | --- | --- |
+| Audio y video | Whisper en Workers AI | 20 MB, o 4 MB en Ogg (unos 20 minutos) |
+| Imagen (JPEG, PNG, WebP, GIF, BMP) | Gemma 4 en Workers AI | 60 megapixeles |
+| PDF | PDFium; las paginas escaneadas, como imagenes | 10 paginas escaneadas |
+| Word, Excel, PowerPoint, OpenDocument | Conversion de Workers AI | 20 MB |
+| Texto | Sin modelo | 100.000 caracteres |
+
 ## Telegram
 
 1. En Telegram, abre [@BotFather](https://t.me/BotFather), envia `/newbot` y sigue
@@ -156,6 +170,10 @@ Cloudflare. Esa segunda llamada no lleva herramientas: un documento guardado no 
 ordenes. La busqueda es por palabras, sin tildes y por raiz; los sinonimos los pone el
 modelo.
 
+Con un archivo, tambien se envia su contenido. Lo escrito en un archivo es informacion y
+no un pedido: sin un texto de la persona, el asistente solo puede crear tareas y avisos.
+
+Un mensaje gasta unas 15 neuronas, una foto unas 25 y cada minuto de audio unas 47.
 El plan gratuito incluye 10.000 neuronas por dia y se renueva a las 00:00 UTC. Al
 agotarse, el asistente avisa y no hay cobro.
 

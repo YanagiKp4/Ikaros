@@ -1,6 +1,7 @@
 import logging
 import re
 from pathlib import Path
+from typing import BinaryIO
 from uuid import uuid4
 
 import httpx
@@ -94,7 +95,7 @@ def get_files(client: Client, user_id: str):
         response = (
             client
             .table("files")
-            .select("*")
+            .select("*, file_texts(status, summary)")
             .eq("user_id", user_id)
             .order("created_at", desc=True)
             .execute()
@@ -102,7 +103,43 @@ def get_files(client: Client, user_id: str):
     except APIError as error:
         _raise_database_error(error)
 
-    return response.data
+    return [_with_text(file) for file in response.data]
+
+
+def _with_text(file: dict) -> dict:
+    text = file.pop("file_texts", None) or {}
+    return {
+        **file,
+        "text_status": text.get("status", "pending"),
+        "summary": text.get("summary") or None,
+    }
+
+
+def get_file_text(client: Client, file_id: str, user_id: str) -> dict:
+    """Lo que se leyó del archivo."""
+    try:
+        rows = (
+            client
+            .table("file_texts")
+            .select("content")
+            .eq("file_id", file_id)
+            .eq("user_id", user_id)
+            .execute()
+            .data
+        )
+    except APIError as error:
+        _raise_database_error(error)
+
+    if not rows:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="File not found"
+        )
+    return rows[0]
+
+
+def download_file(client: Client, file: dict, target: BinaryIO):
+    target.write(client.storage.from_(BUCKET).download(_object_path(file)))
 
 
 def _get_file(client: Client, file_id: str, user_id: str | None = None) -> dict:

@@ -10,9 +10,10 @@ create table public.file_texts (
     summary text not null default '' check (char_length(summary) <= 1000),
     content text not null default '' check (char_length(content) <= 100000),
     attempts smallint not null default 0,
-    -- Desde cuando se puede intentar leer. Reserva el archivo mientras alguien lo lee
-    -- y espera al dia siguiente si se acabo la cuota gratuita.
-    read_after timestamptz not null default now(),
+    -- Desde cuando lo puede leer el worker. El minuto inicial deja que lo lea antes
+    -- quien lo recibio; tambien lo reserva durante una lectura y espera al dia
+    -- siguiente si se acabo la cuota gratuita.
+    read_after timestamptz not null default now() + interval '1 minute',
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now()
 );

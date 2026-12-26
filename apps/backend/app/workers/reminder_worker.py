@@ -8,6 +8,8 @@ from apps.backend.app.core.config import (
     TELEGRAM_BOT_TOKEN,
     TELEGRAM_WEBHOOK_URL,
 )
+from apps.backend.app.services.assistant_service import get_assistant
+from apps.backend.app.services.file_text_service import read_next_file
 from apps.backend.app.workers.reminder_processor import (
     ReminderProcessor,
     create_worker_client,
@@ -81,6 +83,7 @@ def run_worker():
     try:
         while True:
             cycle.run()
+            _run_step(read_next_file, cycle.client, get_assistant().ai)
             time.sleep(REMINDER_WORKER_INTERVAL_SECONDS)
     except KeyboardInterrupt:
         logger.info("Reminder worker shutting down")
