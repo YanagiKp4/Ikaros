@@ -271,9 +271,11 @@ export default function Assistant() {
           <button
             type="button"
             disabled={sending !== null || messages === null}
+            aria-label="Adjuntar un archivo"
+            title="Adjuntar un archivo"
             onClick={() => fileRef.current?.click()}
           >
-            Adjuntar
+            📎
           </button>
           <textarea
             rows={1}
