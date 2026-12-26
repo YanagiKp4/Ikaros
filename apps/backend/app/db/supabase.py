@@ -16,4 +16,6 @@ def create_public_client() -> Client:
 def create_authenticated_client(access_token: str) -> Client:
     client = create_public_client()
     client.postgrest.auth(access_token)
+    # Storage toma de aquí su autorización.
+    client.options.headers["Authorization"] = f"Bearer {access_token}"
     return client

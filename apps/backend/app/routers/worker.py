@@ -2,9 +2,12 @@ import time
 from functools import cache
 from hmac import compare_digest
 from threading import Lock
+from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, status
 
+from apps.backend.app.schemas.file import FileLinkResponse
+from apps.backend.app.services.file_service import create_file_link
 from apps.backend.app.workers.reminder_worker import ReminderCycle
 
 
@@ -69,3 +72,18 @@ def receive_telegram_update(
     # Telegram repite el mensaje si la respuesta tarda, y el asistente puede
     # tardar: se confirma primero para no crear lo mismo dos veces.
     background_tasks.add_task(inbox.handle, update)
+
+
+@router.post("/files/{file_id}/link", response_model=FileLinkResponse)
+def create_backup_link(
+    file_id: UUID,
+    token: str = Header("", alias="X-Backup-Token"),
+):
+    """Lo llama el respaldo de GitHub para copiar cada archivo nuevo."""
+    client = _get_cycle().client
+    if not token or not client.rpc(
+        "is_backup_token", {"candidate": token}
+    ).execute().data:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
+
+    return create_file_link(client, str(file_id))

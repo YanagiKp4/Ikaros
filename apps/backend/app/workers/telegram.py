@@ -1,6 +1,7 @@
 import logging
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
+from typing import BinaryIO
 
 import httpx
 from postgrest import APIError
@@ -24,6 +25,11 @@ from apps.backend.app.workers.reminder_processor import (
     RetryableDeliveryError,
     SimulatedDelivery,
     UnknownDeliveryResultError,
+)
+from apps.backend.app.workers.telegram_files import (
+    Attachment,
+    find_attachment,
+    save_attachment,
 )
 
 
@@ -54,6 +60,7 @@ class TelegramBot:
     def __init__(self, token: str, transport: httpx.BaseTransport | None = None):
         # Se deriva del token para no pedir otra clave.
         self.webhook_secret = sha256(f"webhook:{token}".encode()).hexdigest()
+        self._file_url = f"https://api.telegram.org/file/bot{token}/"
         self._http = httpx.Client(
             base_url=f"https://api.telegram.org/bot{token}/",
             timeout=10,
@@ -89,6 +96,14 @@ class TelegramBot:
         return self._call(
             "answerCallbackQuery", {"callback_query_id": query_id, "text": text}
         )
+
+    def download_file(self, file_id: str, target: BinaryIO):
+        path = self._call("getFile", {"file_id": file_id})["file_path"]
+        with self._http.stream("GET", self._file_url + path) as response:
+            if response.status_code != httpx.codes.OK:
+                raise TelegramError(response.status_code)
+            for chunk in response.iter_bytes():
+                target.write(chunk)
 
     def set_webhook(self, url: str):
         return self._call("setWebhook", {
@@ -190,8 +205,8 @@ class ChannelDelivery:
 class TelegramInbox:
     """Atiende lo que el usuario hace en el chat del bot.
 
-    Vincula a quien abre el enlace t.me/<bot>?start=<código> y procesa los
-    botones de cada recordatorio.
+    Vincula a quien abre el enlace t.me/<bot>?start=<código>, guarda los archivos
+    que recibe y procesa los botones de cada recordatorio.
     """
 
     def __init__(
@@ -227,6 +242,11 @@ class TelegramInbox:
             self._handle_message(update.get("message", {}))
 
     def _handle_message(self, message: dict):
+        attachment = find_attachment(message)
+        if attachment and message["chat"]["type"] == "private":
+            self._handle_file(message, attachment)
+            return
+
         text = message.get("text", "").strip()
         if message.get("chat", {}).get("type") != "private" or not text:
             return
@@ -301,6 +321,19 @@ class TelegramInbox:
             .data
         )
         return accounts[0]["user_id"] if accounts else None
+
+    def _handle_file(self, message: dict, attachment: Attachment):
+        try:
+            reply = save_attachment(self.client, self.bot, message, attachment)
+        except Exception:
+            logger.exception("Failed to save a Telegram file")
+            reply = "No se pudo guardar el archivo. Envíalo otra vez."
+
+        if reply:
+            try:
+                self.bot.send_message(message["chat"]["id"], reply)
+            except (TelegramError, httpx.TransportError):
+                logger.warning("Failed to reply to a Telegram file")
 
     def _handle_button(self, query: dict):
         message = query.get("message")

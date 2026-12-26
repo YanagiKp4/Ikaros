@@ -6,6 +6,7 @@ import Assistant from "./features/assistant/Assistant";
 import AuthScreen from "./features/auth/AuthScreen";
 import ResetPassword from "./features/auth/ResetPassword";
 import Dashboard from "./features/dashboard/Dashboard";
+import Files from "./features/files/Files";
 import Notes from "./features/notes/Notes";
 import Reminders from "./features/reminders/Reminders";
 import ConnectionCheck from "./features/settings/ConnectionCheck";
@@ -19,6 +20,7 @@ type AppView =
   | "reminders"
   | "calendar"
   | "notes"
+  | "files"
   | "assistant"
   | "settings";
 
@@ -30,6 +32,7 @@ const navigationItems: NavigationItem[] = [
   { id: "tasks", label: "Tareas" },
   { id: "reminders", label: "Recordatorios" },
   { id: "notes", label: "Notas" },
+  { id: "files", label: "Archivos" },
   { id: "settings", label: "Configuración" },
 ];
 
@@ -111,6 +114,10 @@ function App() {
 
     if (activeView === "notes") {
       return <Notes />;
+    }
+
+    if (activeView === "files") {
+      return <Files />;
     }
 
     if (activeView === "settings") {

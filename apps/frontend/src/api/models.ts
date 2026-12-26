@@ -38,6 +38,18 @@ export type AssistantMessage = {
   created_at: string;
 };
 
+export type StoredFile = {
+  id: string;
+  name: string;
+  mime_type: string;
+  size: number;
+  caption: string | null;
+  source: "web" | "telegram";
+  created_at: string;
+};
+
+export type StorageUsage = { used: number; total: number };
+
 const channelLabels: Record<Reminder["channel"], string> = {
   in_app: "En la aplicación",
   email: "Email",
