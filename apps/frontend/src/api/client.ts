@@ -98,6 +98,47 @@ export async function apiRequest<T>(
   }
 }
 
+// fetch no informa del avance de una subida; XMLHttpRequest sí.
+export async function apiUpload(
+  path: string,
+  file: File,
+  onProgress: (fraction: number) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  const accessToken = await getCurrentAccessToken();
+
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(networkApiError());
+      return;
+    }
+
+    const request = new XMLHttpRequest();
+    request.open("POST", `${apiBaseUrl}${path}`);
+    request.setRequestHeader("Authorization", `Bearer ${accessToken}`);
+    request.setRequestHeader(
+      "Content-Type",
+      file.type || "application/octet-stream",
+    );
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) {
+        onProgress(event.loaded / event.total);
+      }
+    };
+    request.onload = () => {
+      if (request.status >= 200 && request.status < 300) {
+        resolve();
+      } else {
+        reject(apiErrorFromStatus(request.status));
+      }
+    };
+    request.onerror = () => reject(networkApiError());
+    request.onabort = () => reject(networkApiError());
+    signal.addEventListener("abort", () => request.abort(), { once: true });
+    request.send(file);
+  });
+}
+
 export function apiGet<T>(
   path: string,
   options: Omit<ApiRequestOptions, "method" | "body"> = {},
