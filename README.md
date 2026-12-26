@@ -145,6 +145,12 @@ En Render, `ALLOWED_ORIGINS` es la direccion de la web. En Cloudflare,
 `VITE_API_BASE_URL` es la direccion de la API. No ejecutes el worker en tu PC
 mientras la version publicada use el mismo bot.
 
+## Respaldo y vigilancia
+
+GitHub Actions guarda cada dia una copia cifrada de la base y comprueba cada 30
+minutos que Ikaros funcione. Activacion, avisos y restauracion:
+[docs/respaldo.md](docs/respaldo.md).
+
 ## Ejecucion del frontend
 
 Requiere Node.js. Crea `apps/frontend/.env.local` a partir de

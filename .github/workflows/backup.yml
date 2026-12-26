@@ -1,0 +1,74 @@
+name: Respaldo
+
+on:
+  schedule:
+    - cron: "23 8 * * *" # 03:23 en Lima
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency: backup
+
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      PGPORT: "5432"
+      PGDATABASE: postgres
+      PGUSER: ikaros_backup.uimyangvflybpoexeikb
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: ${{ github.workspace }}/scripts/backup/supabase-ca.crt
+      PGCONNECT_TIMEOUT: "20"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.8.0
+
+      # Ubuntu trae una version de age que no entiende la clave poscuantica.
+      - name: Instalar age
+        run: |
+          curl --silent --show-error --fail --location --retry 3 --output /tmp/age.tar.gz \
+            https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz
+          echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  /tmp/age.tar.gz" | sha256sum --check
+          sudo tar --extract --gzip --file /tmp/age.tar.gz --directory /usr/local/bin --strip-components 1 age/age
+
+      - run: scripts/backup/connect.sh
+        env:
+          PGPASSWORD: ${{ secrets.IKAROS_BACKUP_PASSWORD }}
+
+      - run: scripts/backup/backup.sh
+        env:
+          PGPASSWORD: ${{ secrets.IKAROS_BACKUP_PASSWORD }}
+
+      # El repositorio es publico: solo se sube el archivo cifrado.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ikaros-respaldo
+          path: respaldo.sql.age
+          if-no-files-found: error
+          retention-days: 90
+
+  alert:
+    needs: backup
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: scripts/backup/alert.sh "Ikaros - fallo el respaldo" "$RESULT" "El respaldo de hoy no se guardo. Los anteriores siguen disponibles."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.backup.result }}
