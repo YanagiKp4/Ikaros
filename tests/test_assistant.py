@@ -8,6 +8,7 @@ import pytest
 from apps.backend.app.core.security import get_current_user
 from apps.backend.app.main import app
 from apps.backend.app.routers import worker
+from apps.backend.app.services import assistant_service
 from apps.backend.app.services.ai_service import WorkersAi
 from apps.backend.app.services.assistant_service import (
     Assistant,
@@ -103,6 +104,31 @@ def test_creates_a_repeating_reminder_in_local_time(api, ai, user_a):
     assert reminder["time_zone"] == "America/Lima"
     moment = datetime.fromisoformat(reminder["remind_at"]).astimezone(LIMA)
     assert (moment.strftime("%Y-%m-%d"), moment.hour) == (tomorrow(), 9)
+
+
+@pytest.mark.parametrize("now, day, expected", [
+    (datetime(2026, 12, 26, 11, 0), 31, "el jueves 31 de diciembre a las 09:00"),
+    (datetime(2026, 12, 26, 11, 0), 26, "el martes 26 de enero de 2027 a las 09:00"),
+    (datetime(2026, 12, 26, 8, 0), 26, "hoy a las 09:00"),
+    (datetime(2026, 2, 1, 8, 0), 31, "el martes 31 de marzo a las 09:00"),
+])
+def test_a_day_of_the_month_starts_the_next_time_it_comes(
+    api, ai, user_a, monkeypatch, now, day, expected
+):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now.replace(tzinfo=LIMA).astimezone(tz)
+
+    monkeypatch.setattr(assistant_service, "datetime", Clock)
+    ai.will_call(("create_reminder", {
+        "title": "Cerrar cuentas", "day_of_month": day, "time": "09:00",
+    }))
+
+    assert send(api).json()[1]["content"].startswith(
+        f"Recordatorio creado: Cerrar cuentas, {expected}, cada mes"
+    )
+    assert user_a["client"].tables["reminders"][0]["repeat"] == "monthly"
 
 
 def test_without_telegram_the_reminder_stays_in_the_app(api, ai, user_a):
@@ -220,10 +246,67 @@ def test_cancel_and_undo_a_reminder(api, ai, user_a):
     assert reminder["status"] == "pending"
 
 
+def test_move_and_undo_a_repeating_reminder(api, ai, user_a):
+    seed_pending(user_a)
+    reminder = user_a["client"].tables["reminders"][0]
+    reminder["time_zone"] = "America/Lima"
+    before = datetime.fromisoformat(reminder["remind_at"])
+    ai.will_call(("move_reminder", {
+        "number": 1, "date": tomorrow(), "time": "23:30",
+    }))
+
+    answer = send(api, "mejor a las 11 y media").json()[1]
+
+    assert answer["content"] == (
+        "Aviso cambiado: Pagar la luz, mañana a las 23:30, cada día."
+    )
+    moved = datetime.fromisoformat(reminder["remind_at"]).astimezone(LIMA)
+    assert (moved.hour, moved.minute) == (23, 30)
+    assert reminder["repeat"] == "daily"
+
+    api.post(f"{URL}/{answer['id']}/undo")
+
+    assert datetime.fromisoformat(reminder["remind_at"]) == before
+
+
+def test_a_reminder_for_a_known_task_does_not_repeat_the_task(api, ai, user_a):
+    seed_pending(user_a)
+    ai.will_call(("create_reminder", {
+        "title": "Pagar", "date": tomorrow(), "time": "10:00", "number": 1,
+    }))
+
+    answer = send(api).json()[1]
+
+    tables = user_a["client"].tables
+    assert len(tables["tasks"]) == 2
+    assert [row["task_id"] for row in tables["reminders"]] == ["task-1"] * 2
+
+    api.post(f"{URL}/{answer['id']}/undo")
+
+    assert [row["id"] for row in tables["reminders"]] == ["reminder-1"]
+    assert len(tables["tasks"]) == 2
+
+
+def test_several_reminders_are_not_moved_by_guessing(api, ai, user_a):
+    seed_pending(user_a)
+    reminders = user_a["client"].tables["reminders"]
+    reminders.append({**reminders[0], "id": "reminder-2"})
+    ai.will_call(("move_reminder", {
+        "number": 1, "date": tomorrow(), "time": "10:00",
+    }))
+
+    assert "varios avisos" in send(api).json()[1]["content"]
+
+
 @pytest.mark.parametrize("call", [
+    ("move_reminder", {"number": 7, "date": "2099-01-01", "time": "09:00"}),
+    ("create_reminder", {
+        "title": "Pagar", "date": "2099-01-01", "time": "09:00", "number": 7,
+    }),
     ("create_reminder", {"title": "Pagar", "date": "2020-01-01", "time": "09:00"}),
     ("create_reminder", {"title": "Pagar", "date": "el lunes", "time": "09:00"}),
     ("create_reminder", {"title": "Pagar"}),
+    ("create_reminder", {"title": "Pagar", "day_of_month": 32, "time": "09:00"}),
     ("create_note", {"title": "Vacía", "content": "  "}),
     ("complete_task", {"number": 7}),
     ("complete_task", {"number": 0}),
@@ -239,6 +322,37 @@ def test_bad_model_calls_change_nothing_and_ask_again(api, ai, user_a, call):
     assert answer["can_undo"] is False
     for table in ("tasks", "reminders", "notes"):
         assert not user_a["client"].tables.get(table)
+
+
+def joined(name, *arguments):
+    return {"content": None, "tool_calls": [{
+        "id": "1", "type": "function", "function": {
+            "name": name, "arguments": "".join(map(json.dumps, arguments)),
+        },
+    }]}
+
+
+def test_calls_joined_by_the_provider_are_split(api, ai, user_a):
+    ai.answers.append(joined(
+        "create_reminder",
+        {"title": "Reunión", "date": tomorrow(), "time": "09:00"},
+        {"title": "Reunión", "date": tomorrow(), "time": "11:00"},
+    ))
+    assert send(api).json()[1]["content"].count("Recordatorio creado") == 2
+    assert len(user_a["client"].tables["reminders"]) == 2
+
+
+def test_joined_calls_of_another_tool_are_not_guessed(api, ai, user_a):
+    seed_pending(user_a)
+    ai.answers.append(joined(
+        "create_task", {"title": "Pan"}, {"title": "Wifi", "content": "clave"}
+    ))
+    ai.answers.append(joined("complete_task", {"number": 1}, {"number": 1}))
+
+    content = send(api).json()[1]["content"]
+    assert content.startswith("Tarea creada: Pan.") and "¿" in content
+    assert "¿" in send(api).json()[1]["content"]
+    assert user_a["client"].tables["tasks"][0]["status"] == "pending"
 
 
 def test_the_summary_ignores_claims_but_keeps_questions(api, ai):

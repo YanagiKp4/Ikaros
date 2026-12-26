@@ -1,7 +1,8 @@
 from datetime import date, datetime, time
+from typing import Self
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from apps.backend.app.schemas.reminder import ReminderRepeat
 
@@ -35,8 +36,12 @@ class AssistantMessageResponse(BaseModel):
 # igual que cualquier dato externo.
 
 
+# Con valor por defecto, un campo `date` taparía al tipo `date`.
+Day = date
+
+
 class ToolArguments(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
 class NewTask(ToolArguments):
@@ -48,9 +53,24 @@ class NewTask(ToolArguments):
 
 class NewReminder(ToolArguments):
     title: str = Field(min_length=3)
+    date: Day | None = None
+    time: time
+    day_of_month: int | None = Field(None, ge=1, le=31)
+    repeat: ReminderRepeat | None = None
+    # Tarea que ya existe, por su número en la lista de pendientes.
+    number: int | None = None
+
+    @model_validator(mode="after")
+    def require_day(self) -> Self:
+        if self.date is None and self.day_of_month is None:
+            raise ValueError("Falta el día")
+        return self
+
+
+class MovedReminder(ToolArguments):
+    number: int
     date: date
     time: time
-    repeat: ReminderRepeat | None = None
 
 
 class NewNote(ToolArguments):
