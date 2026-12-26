@@ -1,5 +1,5 @@
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 
@@ -45,6 +45,10 @@ class FakeBucket:
     def upload(self, path, content, options):
         self._fail_if_asked()
         self.objects[path] = (content.read_bytes(), options["content-type"])
+
+    def download(self, path):
+        self._fail_if_asked()
+        return self.objects[path][0]
 
     def create_signed_url(self, path, expires_in, options):
         self._fail_if_asked()
@@ -115,6 +119,7 @@ class FakeQuery:
         self.table_name = table_name
         self.operation = None
         self.payload = None
+        self.columns = "*"
         self.filters = []
         self.order_field = None
         self.order_desc = False
@@ -124,6 +129,7 @@ class FakeQuery:
     def select(self, columns="*"):
         if self.operation is None:
             self.operation = "select"
+            self.columns = columns
         return self
 
     def insert(self, payload):
@@ -203,6 +209,8 @@ class FakeQuery:
                 row.setdefault("updated_at", now)
                 rows.append(row)
                 result.append(deepcopy(row))
+                if self.table_name == "files":
+                    self._add_file_text(row)
         elif self.operation == "upsert":
             # Las tablas que usan upsert tienen user_id como clave primaria.
             rows[:] = [
@@ -228,6 +236,13 @@ class FakeQuery:
             self.client.tables[self.table_name] = remaining
         else:
             result = [deepcopy(row) for row in rows if self._matches(row)]
+            if "file_texts(" in self.columns:
+                texts = {
+                    text["file_id"]: text
+                    for text in self.client.tables.get("file_texts", [])
+                }
+                for row in result:
+                    row["file_texts"] = deepcopy(texts.get(row["id"]))
 
         if self.order_field is not None:
             result.sort(
@@ -248,6 +263,19 @@ class FakeQuery:
         self.client.operations.append(operation)
 
         return FakeResponse(data=result, count=len(result))
+
+    def _add_file_text(self, file):
+        """Lo que hace el trigger files_add_text."""
+        read_after = datetime.now(timezone.utc) + timedelta(minutes=1)
+        self.client.tables.setdefault("file_texts", []).append({
+            "file_id": file["id"],
+            "user_id": file["user_id"],
+            "status": "pending",
+            "summary": "",
+            "content": "",
+            "attempts": 0,
+            "read_after": read_after.isoformat(),
+        })
 
     def _matches(self, row):
         for operator, field, value in self.filters:

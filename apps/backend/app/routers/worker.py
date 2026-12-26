@@ -1,3 +1,4 @@
+import logging
 import time
 from functools import cache
 from hmac import compare_digest
@@ -7,16 +8,21 @@ from uuid import UUID
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, status
 
 from apps.backend.app.schemas.file import FileLinkResponse
+from apps.backend.app.services.assistant_service import get_assistant
 from apps.backend.app.services.file_service import create_file_link
+from apps.backend.app.services.file_text_service import read_next_file
 from apps.backend.app.workers.reminder_worker import ReminderCycle
 
 
 MIN_SECONDS_BETWEEN_CYCLES = 30
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/worker", tags=["Worker"])
 
 _start_lock = Lock()
 _cycle_lock = Lock()
+_reading_lock = Lock()
 _last_started_at = float("-inf")
 
 
@@ -33,6 +39,18 @@ def _run_cycle():
         _get_cycle().run()
     finally:
         _cycle_lock.release()
+
+
+def _read_file():
+    # Va aparte del ciclo: transcribir un audio largo no debe retrasar los avisos.
+    if not _reading_lock.acquire(blocking=False):
+        return
+    try:
+        read_next_file(_get_cycle().client, get_assistant().ai)
+    except Exception:
+        logger.exception("Failed to read a pending file")
+    finally:
+        _reading_lock.release()
 
 
 @router.post("/run", status_code=status.HTTP_202_ACCEPTED)
@@ -52,6 +70,7 @@ def run_reminder_cycle(background_tasks: BackgroundTasks):
 
     if accepted:
         background_tasks.add_task(_run_cycle)
+        background_tasks.add_task(_read_file)
 
     return {"accepted": accepted}
 
