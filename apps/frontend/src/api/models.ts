@@ -29,6 +29,15 @@ export type Note = {
   updated_at: string;
 };
 
+export type AssistantMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  can_undo: boolean;
+  undone: boolean;
+  created_at: string;
+};
+
 const channelLabels: Record<Reminder["channel"], string> = {
   in_app: "En la aplicación",
   email: "Email",

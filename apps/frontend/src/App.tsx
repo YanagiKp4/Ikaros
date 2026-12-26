@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useAuth } from "./auth/AuthProvider";
 import Brand from "./components/Brand";
+import Assistant from "./features/assistant/Assistant";
 import AuthScreen from "./features/auth/AuthScreen";
 import ResetPassword from "./features/auth/ResetPassword";
 import Dashboard from "./features/dashboard/Dashboard";
@@ -25,6 +26,7 @@ type NavigationItem = { id: AppView; label: string };
 
 const navigationItems: NavigationItem[] = [
   { id: "dashboard", label: "Inicio" },
+  { id: "assistant", label: "Asistente" },
   { id: "tasks", label: "Tareas" },
   { id: "reminders", label: "Recordatorios" },
   { id: "notes", label: "Notas" },
@@ -33,7 +35,6 @@ const navigationItems: NavigationItem[] = [
 
 const upcomingItems: NavigationItem[] = [
   { id: "calendar", label: "Calendario" },
-  { id: "assistant", label: "Asistente IA" },
 ];
 
 function App() {
@@ -94,6 +95,10 @@ function App() {
   function renderModuleView() {
     if (activeView === "dashboard") {
       return <Dashboard onNavigate={(view) => setActiveView(view)} />;
+    }
+
+    if (activeView === "assistant") {
+      return <Assistant />;
     }
 
     if (activeView === "tasks") {

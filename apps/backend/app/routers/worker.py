@@ -56,6 +56,7 @@ def run_reminder_cycle(background_tasks: BackgroundTasks):
 @router.post("/telegram", status_code=status.HTTP_204_NO_CONTENT)
 def receive_telegram_update(
     update: dict,
+    background_tasks: BackgroundTasks,
     secret: str = Header("", alias="X-Telegram-Bot-Api-Secret-Token"),
 ):
     """Lo llama Telegram con cada mensaje o botón pulsado."""
@@ -65,4 +66,6 @@ def receive_telegram_update(
     ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
 
-    inbox.handle(update)
+    # Telegram repite el mensaje si la respuesta tarda, y el asistente puede
+    # tardar: se confirma primero para no crear lo mismo dos veces.
+    background_tasks.add_task(inbox.handle, update)
