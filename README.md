@@ -140,7 +140,7 @@ momento; los demas los lee `POST /worker/run`, uno por minuto.
 | Archivo | Como se lee | Limite |
 | --- | --- | --- |
 | Audio y video | Whisper en Workers AI | 20 MB, o 4 MB en Ogg (unos 20 minutos) |
-| Imagen (JPEG, PNG, WebP, GIF, BMP) | Gemma 4 en Workers AI | 60 megapixeles |
+| Imagen (JPEG, PNG, WebP, GIF, BMP) | Gemma 4 en Workers AI | 20 megapixeles, o mas en JPEG |
 | PDF | PDFium; las paginas escaneadas, como imagenes | 10 paginas escaneadas |
 | Word, Excel, PowerPoint, OpenDocument | Conversion de Workers AI | 20 MB |
 | Texto | Sin modelo | 100.000 caracteres |

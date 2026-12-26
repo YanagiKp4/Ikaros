@@ -24,7 +24,9 @@ MAX_AI_FILE_BYTES = 20_000_000
 # modelo no llega a responder, y cada minuto gasta 47 de las 10.000 neuronas diarias.
 MAX_OGG_BYTES = 4_000_000
 
-MAX_IMAGE_PIXELS = 60_000_000
+# Lo que cabe en la memoria del plan gratuito de Render. Un JPEG se abre reducido, así
+# que casi nunca llega.
+MAX_IMAGE_PIXELS = 20_000_000
 IMAGE_SIDE = 1600
 # Cada página escaneada se lee como una imagen, hasta unas 30 neuronas.
 MAX_SCANNED_PAGES = 10
@@ -169,14 +171,17 @@ def _summarize(ai: WorkersAi, text: str) -> str:
 
 
 def _to_jpeg_url(image: Image.Image) -> str:
+    # Se reduce antes que nada: cada copia a tamaño completo ocuparía más de 100 MB.
+    if image.mode == "P":
+        image = image.convert("RGBA")
+    image.thumbnail((IMAGE_SIDE, IMAGE_SIDE))
     image = ImageOps.exif_transpose(image)
-    if image.mode in ("RGBA", "LA", "P"):
+    if image.mode in ("RGBA", "LA"):
         # Sin fondo blanco, el texto negro de un PNG transparente desaparece.
         image = image.convert("RGBA")
         background = Image.new("RGBA", image.size, "white")
         image = Image.alpha_composite(background, image)
     image = image.convert("RGB")
-    image.thumbnail((IMAGE_SIDE, IMAGE_SIDE))
     output = io.BytesIO()
     image.save(output, "JPEG", quality=85)
     return "data:image/jpeg;base64," + base64.b64encode(output.getvalue()).decode()
@@ -199,10 +204,9 @@ def _look(ai: WorkersAi, image_url: str) -> tuple[str, str]:
 def _read_image(ai: WorkersAi, path: Path) -> Reading | None:
     try:
         with Image.open(path) as image:
+            image.draft("RGB", (IMAGE_SIDE, IMAGE_SIDE))
             if image.width * image.height > MAX_IMAGE_PIXELS:
                 raise UnsupportedFile
-            # Un JPEG se puede abrir ya reducido, y ocupa mucha menos memoria.
-            image.draft("RGB", (IMAGE_SIDE, IMAGE_SIDE))
             url = _to_jpeg_url(image)
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
         raise UnreadableFile from error
