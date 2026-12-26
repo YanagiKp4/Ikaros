@@ -38,6 +38,10 @@ class Attachment:
     size: int
 
 
+class AttachmentError(Exception):
+    """Motivo, para la persona, por el que no se guardó el archivo."""
+
+
 def find_attachment(message: dict) -> Attachment | None:
     for kind, (label, default_type) in DEFAULT_NAMES.items():
         content = message.get(kind)
@@ -68,8 +72,8 @@ def save_attachment(
     bot: "TelegramBot",
     message: dict,
     attachment: Attachment,
-) -> str | None:
-    """Guarda el archivo y devuelve la respuesta para el chat, si hace falta."""
+) -> dict | None:
+    """Guarda el archivo. No devuelve nada si este mensaje ya se guardó."""
     chat_id = message["chat"]["id"]
     accounts = (
         client
@@ -80,13 +84,13 @@ def save_attachment(
         .data
     )
     if not accounts:
-        return (
+        raise AttachmentError(
             "Este chat no está vinculado a Ikaros. Vincúlalo desde "
             "Configuración y envía el archivo otra vez."
         )
 
     if attachment.size > MAX_TELEGRAM_FILE_BYTES:
-        return (
+        raise AttachmentError(
             "Telegram solo me deja recibir archivos de hasta 20 MB. "
             "Súbelo desde la web, que admite hasta 50 MB."
         )
@@ -108,7 +112,7 @@ def save_attachment(
         with NamedTemporaryFile(delete_on_close=False) as temporary:
             bot.download_file(attachment.file_id, temporary)
             temporary.close()
-            file = store_file(
+            return store_file(
                 client,
                 accounts[0]["user_id"],
                 Path(temporary.name),
@@ -121,10 +125,8 @@ def save_attachment(
         if error.status_code == status.HTTP_409_CONFLICT:
             return None
         if error.status_code == status.HTTP_507_INSUFFICIENT_STORAGE:
-            return (
+            raise AttachmentError(
                 "No queda espacio para este archivo. Borra alguno en la "
                 "sección Archivos y envíalo otra vez."
-            )
+            ) from error
         raise
-
-    return f"📎 Guardado en Archivos: {file['name']}"

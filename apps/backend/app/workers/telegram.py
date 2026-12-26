@@ -14,6 +14,8 @@ from apps.backend.app.services.ai_service import (
     AiQuotaExceeded,
 )
 from apps.backend.app.services.assistant_service import (
+    FILE_MARK,
+    FILE_ONLY_ANSWER,
     Assistant,
     get_assistant,
     undo_message,
@@ -28,6 +30,7 @@ from apps.backend.app.workers.reminder_processor import (
 )
 from apps.backend.app.workers.telegram_files import (
     Attachment,
+    AttachmentError,
     find_attachment,
     save_attachment,
 )
@@ -253,7 +256,7 @@ class TelegramInbox:
 
         chat_id = message["chat"]["id"]
         if text.split(" ")[0] != "/start":
-            self._handle_request(chat_id, text)
+            self._send_answer(chat_id, *self._answer(chat_id, text))
             return
 
         try:
@@ -267,10 +270,10 @@ class TelegramInbox:
         except (TelegramError, httpx.TransportError):
             logger.warning("Failed to reply to a Telegram /start message")
 
-    def _handle_request(self, chat_id: int, text: str):
-        buttons = None
+    def _answer(self, chat_id: int, text: str) -> tuple[str, list | None]:
+        """La respuesta del asistente, o por qué no pudo responder."""
         try:
-            reply, buttons = self._ask_assistant(chat_id, text)
+            return self._ask_assistant(chat_id, text)
         except AiNotConfigured:
             reply = "El asistente todavía no está activado."
         except AiQuotaExceeded:
@@ -284,9 +287,12 @@ class TelegramInbox:
         except Exception:
             logger.exception("Failed to process a Telegram request")
             reply = "Algo falló y no sé si se guardó. Revísalo en Ikaros."
+        return reply, None
 
+    def _send_answer(self, chat_id: int, reply: str, buttons: list | None):
         try:
-            self.bot.send_message(chat_id, reply, buttons)
+            # Telegram admite hasta 4096 caracteres por mensaje.
+            self.bot.send_message(chat_id, reply[:4096], buttons)
         except (TelegramError, httpx.TransportError):
             logger.warning("Failed to send an assistant reply")
 
@@ -305,8 +311,7 @@ class TelegramInbox:
         answer = self.assistant.reply(
             self.client, user_id, text, ASSISTANT_TIME_ZONE
         )[1]
-        # Telegram admite hasta 4096 caracteres por mensaje.
-        return answer["content"][:4000], (
+        return answer["content"], (
             [[{"text": "↩️ Deshacer", "callback_data": f"undo:{answer['id']}"}]]
             if answer["actions"] else None
         )
@@ -323,17 +328,34 @@ class TelegramInbox:
         return accounts[0]["user_id"] if accounts else None
 
     def _handle_file(self, message: dict, attachment: Attachment):
+        chat_id = message["chat"]["id"]
+        buttons = None
         try:
-            reply = save_attachment(self.client, self.bot, message, attachment)
+            file = save_attachment(self.client, self.bot, message, attachment)
+            if file is None:
+                return
+            reply = f"📎 Guardado en Archivos: {file['name']}"
+        except AttachmentError as error:
+            reply = str(error)
         except Exception:
             logger.exception("Failed to save a Telegram file")
             reply = "No se pudo guardar el archivo. Envíalo otra vez."
+        else:
+            caption = message.get("caption", "").strip()
+            if caption:
+                answer, buttons = self._answer(
+                    chat_id, f"{FILE_MARK} {file['name']}\n{caption}"
+                )
+                # Un texto que solo describe el archivo no necesita más respuesta.
+                if answer != FILE_ONLY_ANSWER:
+                    reply += f"\n\n{answer}"
+                if buttons:
+                    reply += (
+                        "\n\nSolo leí tu texto: todavía no puedo ver el "
+                        "contenido de los archivos."
+                    )
 
-        if reply:
-            try:
-                self.bot.send_message(message["chat"]["id"], reply)
-            except (TelegramError, httpx.TransportError):
-                logger.warning("Failed to reply to a Telegram file")
+        self._send_answer(chat_id, reply, buttons)
 
     def _handle_button(self, query: dict):
         message = query.get("message")

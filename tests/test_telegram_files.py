@@ -105,7 +105,9 @@ def test_file_is_saved_once_with_its_caption(linked, user_a):
     assert linked.storage.files.objects == {
         f"{user_a['id']}/{file['id']}": (b"contenido", "application/pdf")
     }
-    assert telegram.replies == ["📎 Guardado en Archivos: recibo.pdf"]
+    # El segundo aviso no se responde: es el mismo mensaje, repetido por Telegram.
+    [reply] = telegram.replies
+    assert reply.startswith("📎 Guardado en Archivos: recibo.pdf")
 
 
 def test_file_over_the_telegram_limit_is_not_requested(linked):

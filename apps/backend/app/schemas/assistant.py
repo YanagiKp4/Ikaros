@@ -1,8 +1,15 @@
 from datetime import date, datetime, time
-from typing import Self
+from typing import Annotated
+from unicodedata import combining, normalize
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    field_validator,
+)
 
 from apps.backend.app.schemas.reminder import ReminderRepeat
 
@@ -36,8 +43,38 @@ class AssistantMessageResponse(BaseModel):
 # igual que cualquier dato externo.
 
 
-# Con valor por defecto, un campo `date` taparía al tipo `date`.
-Day = date
+WEEKDAYS = (
+    "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo",
+)
+
+
+def _without_accents(text: str) -> str:
+    return "".join(
+        letter for letter in normalize("NFD", text) if not combining(letter)
+    )
+
+
+_SPOKEN_DAYS = {
+    _without_accents(day): day
+    for day in ("hoy", "mañana", "pasado mañana", *WEEKDAYS)
+}
+
+
+def _read_day(value) -> str | int | date | None:
+    """Lee el día como lo dijo la persona. El programa calcula la fecha."""
+    text = str(value or "").strip().lower()
+    if text in ("", "sin día"):
+        return None
+    # El modelo a veces copia el día sin tilde, como lo escribió la persona.
+    if spoken := _SPOKEN_DAYS.get(_without_accents(text)):
+        return spoken
+    if text.isdecimal() and 1 <= int(text) <= 31:
+        return int(text)
+    return date.fromisoformat(text)
+
+
+# Un día relativo, un día del mes, una fecha, o nada si no lo dijo.
+SpokenDay = Annotated[str | int | date | None, BeforeValidator(_read_day)]
 
 
 class ToolArguments(BaseModel):
@@ -47,29 +84,22 @@ class ToolArguments(BaseModel):
 class NewTask(ToolArguments):
     title: str = Field(min_length=3)
     details: str | None = None
-    due_date: date | None = None
+    due_date: SpokenDay = None
     due_time: time | None = None
 
 
 class NewReminder(ToolArguments):
     title: str = Field(min_length=3)
-    date: Day | None = None
+    day: SpokenDay = None
     time: time
-    day_of_month: int | None = Field(None, ge=1, le=31)
     repeat: ReminderRepeat | None = None
     # Tarea que ya existe, por su número en la lista de pendientes.
     number: int | None = None
 
-    @model_validator(mode="after")
-    def require_day(self) -> Self:
-        if self.date is None and self.day_of_month is None:
-            raise ValueError("Falta el día")
-        return self
-
 
 class MovedReminder(ToolArguments):
     number: int
-    date: date
+    day: SpokenDay = None
     time: time
 
 
