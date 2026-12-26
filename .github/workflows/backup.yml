@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
+      actions: read
       contents: read
     env:
       PGPORT: "5432"
@@ -55,6 +56,22 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+      - id: files
+        run: scripts/backup/files.sh
+        env:
+          PGPASSWORD: ${{ secrets.IKAROS_BACKUP_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+
+      # Tambien si algun archivo fallo: los demas quedan a salvo.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ !cancelled() && steps.files.outputs.upload == 'true' }}
+        with:
+          name: ikaros-archivos
+          path: archivos
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+
   alert:
     needs: backup
     if: ${{ !cancelled() }}
@@ -68,7 +85,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - run: scripts/backup/alert.sh "Ikaros - fallo el respaldo" "$RESULT" "El respaldo de hoy no se guardo. Los anteriores siguen disponibles."
+      - run: scripts/backup/alert.sh "Ikaros - fallo el respaldo" "$RESULT" "El respaldo de hoy no se completo. Los anteriores siguen disponibles."
         env:
           GH_TOKEN: ${{ github.token }}
           RESULT: ${{ needs.backup.result }}

@@ -22,13 +22,16 @@ El backend actual incluye:
 - Perfiles asociados al usuario autenticado.
 - Tareas con operaciones de consulta, creacion, actualizacion y eliminacion.
 - Notas con operaciones de consulta, creacion, actualizacion, fijado y eliminacion.
+- Archivos privados: subir, ver, descargar y borrar, hasta 50 MB cada uno.
 - Reminders con operaciones de consulta, creacion, actualizacion y eliminacion.
 - Un reminder worker independiente que procesa reminders vencidos por lotes.
 - Entrega de reminders por Telegram y vinculacion de la cuenta mediante un enlace.
 - Reminders que se repiten cada dia, semana o mes, con botones de Telegram para
   completarlos o posponerlos.
+- Los documentos, fotos, audios y videos que se envian al bot se guardan en Archivos,
+  hasta 20 MB cada uno.
 - Un frontend React en `apps/frontend` con sesion, recuperacion de contrasena,
-  Dashboard, tareas, notas, recordatorios y vinculacion de Telegram.
+  Dashboard, tareas, notas, archivos, recordatorios y vinculacion de Telegram.
 - Una suite de tests para autenticacion, tareas, reminders, schemas, routers y worker.
 
 Calendar, IA, Memory, email, push, WhatsApp, Android e iOS no estan implementados actualmente.
@@ -115,6 +118,13 @@ configuracion.
 El esquema se versiona en `supabase/migrations`. Todo cambio de tablas, permisos o
 policies se agrega como una migracion nueva; las ya aplicadas no se editan.
 
+## Archivos
+
+El contenido se guarda en el bucket privado `files` de Supabase Storage y sus datos en
+la tabla `files`. La web lo abre con enlaces que vencen en una hora. `storage_usage()`
+fija el tope en 900 MB, por debajo del 1 GB del plan gratuito, y la API rechaza lo que
+no quepa. Un archivo guardado no se modifica nunca: el respaldo depende de eso.
+
 ## Telegram
 
 1. En Telegram, abre [@BotFather](https://t.me/BotFather), envia `/newbot` y sigue
@@ -150,7 +160,7 @@ mientras la version publicada use el mismo bot.
 
 ## Respaldo y vigilancia
 
-GitHub Actions guarda cada dia una copia cifrada de la base y comprueba cada 30
+GitHub Actions guarda cada dia una copia cifrada de la base y de los archivos, y comprueba cada 30
 minutos que Ikaros funcione. Activacion, avisos y restauracion:
 [docs/respaldo.md](docs/respaldo.md).
 
@@ -174,7 +184,7 @@ uv run uvicorn apps.backend.app.main:app --reload
 ```
 
 La aplicacion expone, entre otros, los grupos de endpoints de health,
-autenticacion, perfiles, tareas, notas y reminders.
+autenticacion, perfiles, tareas, notas, archivos y reminders.
 
 ## Tests
 
@@ -225,7 +235,6 @@ el procesamiento. Se detiene al recibir `KeyboardInterrupt`.
 Pendiente, sin orden definitivo:
 
 - Asistente por texto en la web y Telegram.
-- Archivos.
 - Audios, imagenes y documentos.
 - Memoria y busqueda.
 - Calendario.

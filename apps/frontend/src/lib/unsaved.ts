@@ -27,6 +27,6 @@ export function useUnsavedChanges(dirty: boolean): void {
 export function confirmLeaving(): boolean {
   return (
     !unsaved ||
-    window.confirm("Tienes una nota sin guardar. ¿Quieres salir y perder los cambios?")
+    window.confirm("Tienes algo sin guardar o subiéndose. ¿Quieres salir y perderlo?")
   );
 }

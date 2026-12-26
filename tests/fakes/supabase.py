@@ -33,6 +33,47 @@ class FakePostgrest:
         self.access_token = access_token
 
 
+class FakeBucket:
+    def __init__(self):
+        self.objects = {}
+        self.error = None
+
+    def _fail_if_asked(self):
+        if self.error:
+            raise self.error
+
+    def upload(self, path, content, options):
+        self._fail_if_asked()
+        self.objects[path] = (content.read_bytes(), options["content-type"])
+
+    def create_signed_url(self, path, expires_in, options):
+        self._fail_if_asked()
+        download = options.get("download", "")
+        return {"signedURL": f"https://storage.test/{path}?download={download}"}
+
+    def remove(self, paths):
+        self._fail_if_asked()
+        for path in paths:
+            self.objects.pop(path, None)
+
+
+class FakeStorage:
+    def __init__(self):
+        self.files = FakeBucket()
+
+    def from_(self, bucket):
+        assert bucket == "files"
+        return self.files
+
+
+class FakeRpc:
+    def __init__(self, data):
+        self.data = data
+
+    def execute(self):
+        return FakeResponse(data=self.data)
+
+
 class FakeSupabaseClient:
     def __init__(self, tables=None):
         self.tables = {
@@ -42,11 +83,22 @@ class FakeSupabaseClient:
         self.operations = []
         self.auth = FakeAuth()
         self.postgrest = FakePostgrest()
+        self.storage = FakeStorage()
+        self.storage_total = 1000
+        self.backup_token = "backup-token"
         self._next_id = 1
         self.execute_errors = []
 
     def table(self, table_name):
         return FakeQuery(self, table_name)
+
+    def rpc(self, name, params=None):
+        if name == "storage_usage":
+            contents = self.storage.files.objects.values()
+            used = sum(len(content) for content, _ in contents)
+            return FakeRpc([{"used": used, "total": self.storage_total}])
+        assert name == "is_backup_token"
+        return FakeRpc(params["candidate"] == self.backup_token)
 
     def seed(self, table_name, rows):
         self.tables[table_name] = deepcopy(rows)

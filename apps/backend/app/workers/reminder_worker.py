@@ -38,7 +38,7 @@ class ReminderCycle:
     """Una pasada completa: atiende Telegram y envía lo pendiente."""
 
     def __init__(self):
-        client = create_worker_client()
+        self.client = client = create_worker_client()
         bot = TelegramBot(TELEGRAM_BOT_TOKEN) if TELEGRAM_BOT_TOKEN else None
         if bot is None:
             logger.warning("TELEGRAM_BOT_TOKEN is not set: Telegram is disabled")
