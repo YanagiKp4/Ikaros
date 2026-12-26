@@ -15,6 +15,7 @@ from apps.backend.app.services.assistant_service import (
     get_assistant,
     format_moment,
 )
+from apps.backend.app.workers import telegram as telegram_worker
 from apps.backend.app.workers.telegram import TelegramInbox
 from tests.test_telegram import CHAT_ID, FakeTelegram, start_update
 
@@ -74,6 +75,15 @@ def tomorrow():
     return (datetime.now(LIMA) + timedelta(days=1)).strftime("%Y-%m-%d")
 
 
+def freeze(monkeypatch, now):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now.replace(tzinfo=LIMA).astimezone(tz)
+
+    monkeypatch.setattr(assistant_service, "datetime", Clock)
+
+
 def link(user):
     user["client"].seed("telegram_accounts", [{
         "user_id": user["id"], "chat_id": CHAT_ID,
@@ -84,7 +94,7 @@ def link(user):
 def test_creates_a_repeating_reminder_in_local_time(api, ai, user_a):
     link(user_a)
     ai.will_call(("create_reminder", {
-        "title": "Pagar la luz", "date": tomorrow(), "time": "09:00",
+        "title": "Pagar la luz", "day": tomorrow(), "time": "09:00",
         "repeat": "monthly",
     }))
 
@@ -115,14 +125,10 @@ def test_creates_a_repeating_reminder_in_local_time(api, ai, user_a):
 def test_a_day_of_the_month_starts_the_next_time_it_comes(
     api, ai, user_a, monkeypatch, now, day, expected
 ):
-    class Clock(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return now.replace(tzinfo=LIMA).astimezone(tz)
-
-    monkeypatch.setattr(assistant_service, "datetime", Clock)
+    freeze(monkeypatch, now)
     ai.will_call(("create_reminder", {
-        "title": "Cerrar cuentas", "day_of_month": day, "time": "09:00",
+        "title": "Cerrar cuentas", "day": day, "time": "09:00",
+        "repeat": "monthly",
     }))
 
     assert send(api).json()[1]["content"].startswith(
@@ -131,9 +137,110 @@ def test_a_day_of_the_month_starts_the_next_time_it_comes(
     assert user_a["client"].tables["reminders"][0]["repeat"] == "monthly"
 
 
+def test_a_day_of_the_month_alone_is_only_once(api, ai, user_a):
+    ai.will_call(("create_reminder", {
+        "title": "Pagar a Luis", "day": 15, "time": "10:00",
+    }))
+    assert "cada mes" not in send(api).json()[1]["content"]
+    assert user_a["client"].tables["reminders"][0]["repeat"] is None
+
+
+def test_an_hour_without_a_day_is_the_next_time_it_comes(api, ai, user_a):
+    now = datetime.now(LIMA)
+    for hour in ("00:00", "23:59"):
+        ai.will_call(("create_reminder", {"title": "Regar", "time": hour}))
+        send(api)
+    for reminder in user_a["client"].tables["reminders"]:
+        wait = datetime.fromisoformat(reminder["remind_at"]) - now
+        assert timedelta(0) < wait <= timedelta(days=1)
+
+
+@pytest.mark.parametrize("day, expected", [
+    ("hoy", "hoy"),
+    ("Mañana", "mañana"),
+    ("pasado mañana", "el lunes 28 de diciembre"),
+    ("lunes", "el lunes 28 de diciembre"),
+    ("miercoles", "el miércoles 30 de diciembre"),
+    # Es sábado a las 11: a las 18:00 todavía es hoy.
+    ("sábado", "hoy"),
+    ("15", "el viernes 15 de enero de 2027"),
+    ("2027-03-03", "el miércoles 3 de marzo de 2027"),
+    ("sin día", "hoy"),
+])
+def test_the_program_works_out_the_spoken_day(
+    api, ai, monkeypatch, day, expected
+):
+    freeze(monkeypatch, datetime(2026, 12, 26, 11, 0))
+    ai.will_call(("create_reminder", {
+        "title": "Llamar", "day": day, "time": "18:00",
+    }))
+    assert send(api).json()[1]["content"].startswith(
+        f"Recordatorio creado: Llamar, {expected} a las 18:00."
+    )
+
+
+def test_midnight_today_is_the_coming_night(api, ai):
+    ai.will_call(("create_reminder", {
+        "title": "Cerrar", "day": "hoy", "time": "00:00",
+    }))
+    assert "mañana a las 00:00" in send(api).json()[1]["content"]
+
+
+@pytest.mark.parametrize("repeat", ["weekly", "monthly"])
+def test_a_repeating_reminder_without_a_day_asks_for_it(
+    api, ai, user_a, repeat
+):
+    ai.will_call(("create_reminder", {
+        "title": "Reporte", "day": "sin día", "time": "08:00", "repeat": repeat,
+    }))
+    assert "¿Qué día" in send(api).json()[1]["content"]
+    assert not user_a["client"].tables.get("tasks")
+
+
+def test_moving_only_the_hour_keeps_the_day(api, ai, user_a):
+    seed_pending(user_a)
+    reminder = user_a["client"].tables["reminders"][0]
+    reminder.update(repeat=None, time_zone=None)
+    before = datetime.fromisoformat(reminder["remind_at"]).astimezone(LIMA)
+    ai.will_call(("move_reminder", {
+        "number": 1, "day": "sin día", "time": "23:58",
+    }))
+    send(api, "mejor a las 11:58 de la noche")
+    after = datetime.fromisoformat(reminder["remind_at"]).astimezone(LIMA)
+    assert after.date() == before.date()
+    assert (after.hour, after.minute) == (23, 58)
+
+
+def test_a_repeating_reminder_never_starts_in_the_past(api, ai, user_a):
+    yesterday = (datetime.now(LIMA) - timedelta(days=1)).strftime("%Y-%m-%d")
+    ai.will_call(("create_reminder", {
+        "title": "Regar", "day": yesterday, "time": "09:00", "repeat": "weekly",
+    }))
+    assert "cada semana" in send(api).json()[1]["content"]
+    first = datetime.fromisoformat(
+        user_a["client"].tables["reminders"][0]["remind_at"]
+    )
+    assert timedelta(days=5) < first - datetime.now(LIMA) < timedelta(days=7)
+
+
+@pytest.mark.parametrize("text, seen", [
+    ("cada 15 de cada mes debo pagar", "el 15 de cada mes debo pagar"),
+    ("cada 5 depositar", "el 5 de cada mes depositar"),
+    ("cada 15 días lavar", "cada 15 días lavar"),
+    ("cada 2 semanas", "cada 2 semanas"),
+    ("cada 8 horas", "cada 8 horas"),
+    ("cada 7 días regar", "cada semana regar"),
+    ("cada día 5", "cada día 5"),
+])
+def test_each_day_number_is_explained_to_the_model(api, ai, text, seen):
+    ai.will_say("Hola.")
+    assert send(api, text).json()[0]["content"] == text
+    assert ai.requests[0]["messages"][-1]["content"] == seen
+
+
 def test_without_telegram_the_reminder_stays_in_the_app(api, ai, user_a):
     ai.will_call(("create_reminder", {
-        "title": "Llamar", "date": tomorrow(), "time": "09:00",
+        "title": "Llamar", "day": tomorrow(), "time": "09:00",
     }))
 
     answer = send(api).json()[1]
@@ -252,7 +359,7 @@ def test_move_and_undo_a_repeating_reminder(api, ai, user_a):
     reminder["time_zone"] = "America/Lima"
     before = datetime.fromisoformat(reminder["remind_at"])
     ai.will_call(("move_reminder", {
-        "number": 1, "date": tomorrow(), "time": "23:30",
+        "number": 1, "day": tomorrow(), "time": "23:30",
     }))
 
     answer = send(api, "mejor a las 11 y media").json()[1]
@@ -272,7 +379,7 @@ def test_move_and_undo_a_repeating_reminder(api, ai, user_a):
 def test_a_reminder_for_a_known_task_does_not_repeat_the_task(api, ai, user_a):
     seed_pending(user_a)
     ai.will_call(("create_reminder", {
-        "title": "Pagar", "date": tomorrow(), "time": "10:00", "number": 1,
+        "title": "Pagar", "day": tomorrow(), "time": "10:00", "number": 1,
     }))
 
     answer = send(api).json()[1]
@@ -292,21 +399,22 @@ def test_several_reminders_are_not_moved_by_guessing(api, ai, user_a):
     reminders = user_a["client"].tables["reminders"]
     reminders.append({**reminders[0], "id": "reminder-2"})
     ai.will_call(("move_reminder", {
-        "number": 1, "date": tomorrow(), "time": "10:00",
+        "number": 1, "day": tomorrow(), "time": "10:00",
     }))
 
     assert "varios avisos" in send(api).json()[1]["content"]
 
 
 @pytest.mark.parametrize("call", [
-    ("move_reminder", {"number": 7, "date": "2099-01-01", "time": "09:00"}),
+    ("move_reminder", {"number": 7, "day": "2099-01-01", "time": "09:00"}),
     ("create_reminder", {
-        "title": "Pagar", "date": "2099-01-01", "time": "09:00", "number": 7,
+        "title": "Pagar", "day": "2099-01-01", "time": "09:00", "number": 7,
     }),
-    ("create_reminder", {"title": "Pagar", "date": "2020-01-01", "time": "09:00"}),
-    ("create_reminder", {"title": "Pagar", "date": "el lunes", "time": "09:00"}),
+    ("create_reminder", {"title": "Pagar", "day": "2020-01-01", "time": "09:00"}),
+    ("create_reminder", {"title": "Pagar", "day": "un día de estos", "time": "09:00"}),
     ("create_reminder", {"title": "Pagar"}),
-    ("create_reminder", {"title": "Pagar", "day_of_month": 32, "time": "09:00"}),
+    ("create_reminder", {"title": "Pagar", "day": tomorrow()}),
+    ("create_reminder", {"title": "Pagar", "day": 32, "time": "09:00"}),
     ("create_note", {"title": "Vacía", "content": "  "}),
     ("complete_task", {"number": 7}),
     ("complete_task", {"number": 0}),
@@ -335,8 +443,8 @@ def joined(name, *arguments):
 def test_calls_joined_by_the_provider_are_split(api, ai, user_a):
     ai.answers.append(joined(
         "create_reminder",
-        {"title": "Reunión", "date": tomorrow(), "time": "09:00"},
-        {"title": "Reunión", "date": tomorrow(), "time": "11:00"},
+        {"title": "Reunión", "day": tomorrow(), "time": "09:00"},
+        {"title": "Reunión", "day": tomorrow(), "time": "11:00"},
     ))
     assert send(api).json()[1]["content"].count("Recordatorio creado") == 2
     assert len(user_a["client"].tables["reminders"]) == 2
@@ -495,6 +603,60 @@ def test_telegram_answers_without_buttons_when_nothing_changed(
 def test_unlinked_chats_never_reach_the_model(inbox, telegram, ai):
     inbox.handle(start_update("apunta comprar pan"))
     assert "Vincula" in telegram.sent[0]["text"]
+    assert ai.requests == []
+
+
+def send_photo(inbox, caption):
+    inbox.handle({"message": {
+        "message_id": 7, "chat": {"id": CHAT_ID, "type": "private"},
+        "photo": [{"file_id": "big"}], "caption": caption,
+    }})
+
+
+@pytest.fixture
+def saved_file(monkeypatch):
+    results = [{"name": "Foto.jpg"}]
+    monkeypatch.setattr(
+        telegram_worker, "save_attachment", lambda *_: results[0]
+    )
+    return results
+
+
+def test_the_text_of_a_file_goes_through_the_assistant(
+    inbox, telegram, ai, user_a, saved_file
+):
+    link(user_a)
+    ai.will_call(("create_reminder", {
+        "title": "Salida de año nuevo", "day": "2099-01-01", "time": "08:00",
+    }))
+
+    send_photo(inbox, "ponme un recordatorio el 1 de enero a las 8")
+
+    assert ai.requests[0]["messages"][-1]["content"].startswith("📎 Foto.jpg\n")
+    reply = telegram.sent[0]
+    assert reply["text"].startswith(
+        "📎 Guardado en Archivos: Foto.jpg\n\nRecordatorio creado: Salida"
+    )
+    assert "todavía no puedo ver" in reply["text"]
+    assert reply["reply_markup"]["inline_keyboard"][0][0]["text"] == "↩️ Deshacer"
+
+
+def test_a_file_description_gets_no_extra_answer(
+    inbox, telegram, ai, user_a, saved_file
+):
+    link(user_a)
+    ai.will_say("Guardado.")
+    send_photo(inbox, "Luz de diciembre")
+    assert telegram.sent[0]["text"] == "📎 Guardado en Archivos: Foto.jpg"
+
+
+def test_a_repeated_file_is_not_answered_again(
+    inbox, telegram, ai, user_a, saved_file
+):
+    link(user_a)
+    saved_file[0] = None
+    send_photo(inbox, "recuérdame algo")
+    assert telegram.sent == []
     assert ai.requests == []
 
 
