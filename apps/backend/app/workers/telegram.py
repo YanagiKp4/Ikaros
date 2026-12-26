@@ -1,6 +1,9 @@
 import logging
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import BinaryIO
 
 import httpx
@@ -14,12 +17,11 @@ from apps.backend.app.services.ai_service import (
     AiQuotaExceeded,
 )
 from apps.backend.app.services.assistant_service import (
-    FILE_MARK,
-    FILE_ONLY_ANSWER,
     Assistant,
     get_assistant,
     undo_message,
 )
+from apps.backend.app.services.attachment_service import answer_file
 from apps.backend.app.services.telegram_service import hash_link_code
 from apps.backend.app.workers.reminder_processor import (
     DeliveryResult,
@@ -43,6 +45,8 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 MAX_REQUEST_LENGTH = 2000
+# Lo que se repite de una nota de voz, para comprobar que se entendió.
+MAX_QUOTE_LENGTH = 1000
 
 UPDATE_TYPES = ["message", "callback_query"]
 
@@ -256,7 +260,9 @@ class TelegramInbox:
 
         chat_id = message["chat"]["id"]
         if text.split(" ")[0] != "/start":
-            self._send_answer(chat_id, *self._answer(chat_id, text))
+            self._send_answer(
+                chat_id, *self._answer(lambda: self._ask_assistant(chat_id, text))
+            )
             return
 
         try:
@@ -270,10 +276,12 @@ class TelegramInbox:
         except (TelegramError, httpx.TransportError):
             logger.warning("Failed to reply to a Telegram /start message")
 
-    def _answer(self, chat_id: int, text: str) -> tuple[str, list | None]:
+    def _answer(
+        self, ask: Callable[[], tuple[str, list | None]]
+    ) -> tuple[str, list | None]:
         """La respuesta del asistente, o por qué no pudo responder."""
         try:
-            return self._ask_assistant(chat_id, text)
+            return ask()
         except AiNotConfigured:
             reply = "El asistente todavía no está activado."
         except AiQuotaExceeded:
@@ -303,18 +311,23 @@ class TelegramInbox:
         if len(text) > MAX_REQUEST_LENGTH:
             return "Es demasiado largo. Mándamelo en partes.", None
 
+        self._show_typing(chat_id)
+        answer = self.assistant.reply(
+            self.client, user_id, text, ASSISTANT_TIME_ZONE
+        )[1]
+        return answer["content"], self._undo_button(answer)
+
+    def _show_typing(self, chat_id: int):
         try:
             self.bot.show_typing(chat_id)
         except (TelegramError, httpx.TransportError):
             logger.warning("Failed to show the typing status")
 
-        answer = self.assistant.reply(
-            self.client, user_id, text, ASSISTANT_TIME_ZONE
-        )[1]
-        return answer["content"], (
-            [[{"text": "↩️ Deshacer", "callback_data": f"undo:{answer['id']}"}]]
-            if answer["actions"] else None
-        )
+    @staticmethod
+    def _undo_button(answer: dict) -> list | None:
+        if not answer["actions"]:
+            return None
+        return [[{"text": "↩️ Deshacer", "callback_data": f"undo:{answer['id']}"}]]
 
     def _find_user(self, chat_id: int) -> str | None:
         accounts = (
@@ -329,33 +342,48 @@ class TelegramInbox:
 
     def _handle_file(self, message: dict, attachment: Attachment):
         chat_id = message["chat"]["id"]
+        self._show_typing(chat_id)
+        # Una nota de voz reenviada es de otra persona: se guarda, no se obedece.
+        is_voice = "voice" in message and "forward_origin" not in message
         buttons = None
-        try:
-            file = save_attachment(self.client, self.bot, message, attachment)
-            if file is None:
-                return
-            reply = f"📎 Guardado en Archivos: {file['name']}"
-        except AttachmentError as error:
-            reply = str(error)
-        except Exception:
-            logger.exception("Failed to save a Telegram file")
-            reply = "No se pudo guardar el archivo. Envíalo otra vez."
-        else:
-            caption = message.get("caption", "").strip()
-            if caption:
-                answer, buttons = self._answer(
-                    chat_id, f"{FILE_MARK} {file['name']}\n{caption}"
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "file"
+            try:
+                file = save_attachment(
+                    self.client, self.bot, message, attachment, path
                 )
-                # Un texto que solo describe el archivo no necesita más respuesta.
-                if answer != FILE_ONLY_ANSWER:
-                    reply += f"\n\n{answer}"
-                if buttons:
-                    reply += (
-                        "\n\nSolo leí tu texto: todavía no puedo ver el "
-                        "contenido de los archivos."
+                if file is None:
+                    return
+            except AttachmentError as error:
+                reply = str(error)
+            except Exception:
+                logger.exception("Failed to save a Telegram file")
+                reply = "No se pudo guardar el archivo. Envíalo otra vez."
+            else:
+                reply, buttons = self._answer(
+                    lambda: self._answer_file(
+                        file, path, message.get("caption", "").strip(), is_voice
                     )
+                )
+                if not is_voice:
+                    reply = f"📎 Guardado en Archivos: {file['name']}\n\n{reply}"
 
         self._send_answer(chat_id, reply, buttons)
+
+    def _answer_file(
+        self, file: dict, path: Path, caption: str, is_voice: bool
+    ) -> tuple[str, list | None]:
+        question, answer = answer_file(
+            self.client, self.assistant, file["user_id"], file, path, caption,
+            ASSISTANT_TIME_ZONE, is_voice,
+        )
+        reply = answer["content"]
+        if is_voice:
+            said = question["content"]
+            if len(said) > MAX_QUOTE_LENGTH:
+                said = f"{said[:MAX_QUOTE_LENGTH]}…"
+            reply = f"🎙️ «{said}»\n\n{reply}"
+        return reply, self._undo_button(answer)
 
     def _handle_button(self, query: dict):
         message = query.get("message")

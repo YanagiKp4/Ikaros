@@ -15,7 +15,6 @@ from apps.backend.app.services.assistant_service import (
     get_assistant,
     format_moment,
 )
-from apps.backend.app.workers import telegram as telegram_worker
 from apps.backend.app.workers.telegram import TelegramInbox
 from tests.test_telegram import CHAT_ID, FakeTelegram, start_update
 
@@ -603,60 +602,6 @@ def test_telegram_answers_without_buttons_when_nothing_changed(
 def test_unlinked_chats_never_reach_the_model(inbox, telegram, ai):
     inbox.handle(start_update("apunta comprar pan"))
     assert "Vincula" in telegram.sent[0]["text"]
-    assert ai.requests == []
-
-
-def send_photo(inbox, caption):
-    inbox.handle({"message": {
-        "message_id": 7, "chat": {"id": CHAT_ID, "type": "private"},
-        "photo": [{"file_id": "big"}], "caption": caption,
-    }})
-
-
-@pytest.fixture
-def saved_file(monkeypatch):
-    results = [{"name": "Foto.jpg"}]
-    monkeypatch.setattr(
-        telegram_worker, "save_attachment", lambda *_: results[0]
-    )
-    return results
-
-
-def test_the_text_of_a_file_goes_through_the_assistant(
-    inbox, telegram, ai, user_a, saved_file
-):
-    link(user_a)
-    ai.will_call(("create_reminder", {
-        "title": "Salida de año nuevo", "day": "2099-01-01", "time": "08:00",
-    }))
-
-    send_photo(inbox, "ponme un recordatorio el 1 de enero a las 8")
-
-    assert ai.requests[0]["messages"][-1]["content"].startswith("📎 Foto.jpg\n")
-    reply = telegram.sent[0]
-    assert reply["text"].startswith(
-        "📎 Guardado en Archivos: Foto.jpg\n\nRecordatorio creado: Salida"
-    )
-    assert "todavía no puedo ver" in reply["text"]
-    assert reply["reply_markup"]["inline_keyboard"][0][0]["text"] == "↩️ Deshacer"
-
-
-def test_a_file_description_gets_no_extra_answer(
-    inbox, telegram, ai, user_a, saved_file
-):
-    link(user_a)
-    ai.will_say("Guardado.")
-    send_photo(inbox, "Luz de diciembre")
-    assert telegram.sent[0]["text"] == "📎 Guardado en Archivos: Foto.jpg"
-
-
-def test_a_repeated_file_is_not_answered_again(
-    inbox, telegram, ai, user_a, saved_file
-):
-    link(user_a)
-    saved_file[0] = None
-    send_photo(inbox, "recuérdame algo")
-    assert telegram.sent == []
     assert ai.requests == []
 
 

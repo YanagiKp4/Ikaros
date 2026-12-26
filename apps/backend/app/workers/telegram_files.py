@@ -2,7 +2,6 @@ import logging
 import mimetypes
 from dataclasses import dataclass
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from typing import TYPE_CHECKING
 
 from fastapi import HTTPException, status
@@ -72,8 +71,12 @@ def save_attachment(
     bot: "TelegramBot",
     message: dict,
     attachment: Attachment,
+    target: Path,
 ) -> dict | None:
-    """Guarda el archivo. No devuelve nada si este mensaje ya se guardó."""
+    """Descarga el archivo en target y lo guarda.
+
+    No devuelve nada si este mensaje ya se guardó.
+    """
     chat_id = message["chat"]["id"]
     accounts = (
         client
@@ -109,18 +112,17 @@ def save_attachment(
 
     try:
         ensure_space(client, attachment.size)
-        with NamedTemporaryFile(delete_on_close=False) as temporary:
-            bot.download_file(attachment.file_id, temporary)
-            temporary.close()
-            return store_file(
-                client,
-                accounts[0]["user_id"],
-                Path(temporary.name),
-                attachment.name,
-                attachment.mime_type,
-                caption=message.get("caption"),
-                telegram_message=telegram_message,
-            )
+        with target.open("wb") as content:
+            bot.download_file(attachment.file_id, content)
+        return store_file(
+            client,
+            accounts[0]["user_id"],
+            target,
+            attachment.name,
+            attachment.mime_type,
+            caption=message.get("caption"),
+            telegram_message=telegram_message,
+        )
     except HTTPException as error:
         if error.status_code == status.HTTP_409_CONFLICT:
             return None

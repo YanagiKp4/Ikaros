@@ -1,3 +1,5 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from uuid import UUID
@@ -9,12 +11,14 @@ from apps.backend.app.core.security import get_current_user
 from apps.backend.app.schemas.file import (
     FileLinkResponse,
     FileResponse,
+    FileTextResponse,
     StorageUsageResponse,
 )
 from apps.backend.app.services.file_service import (
     MAX_FILE_BYTES,
     create_file_link,
     delete_file,
+    get_file_text,
     get_files,
     get_storage_usage,
     store_file,
@@ -34,17 +38,9 @@ def read_storage_usage(current_user=Depends(get_current_user)):
     return get_storage_usage(current_user["client"])
 
 
-@router.post(
-    "",
-    response_model=FileResponse,
-    status_code=status.HTTP_201_CREATED
-)
-async def add_file(
-    request: Request,
-    name: str = Query(min_length=1, max_length=255),
-    current_user=Depends(get_current_user),
-):
-    """Recibe el contenido tal cual en el cuerpo, con su Content-Type.
+@asynccontextmanager
+async def received_file(request: Request) -> AsyncIterator[Path]:
+    """El cuerpo del pedido en un archivo temporal.
 
     Se lee por partes, después de comprobar la sesión, para no cargar en memoria
     el archivo ni aceptar uno sin límite.
@@ -67,14 +63,34 @@ async def add_file(
                 detail="El archivo está vacío"
             )
 
+        yield Path(temporary.name)
+
+
+@router.post(
+    "",
+    response_model=FileResponse,
+    status_code=status.HTTP_201_CREATED
+)
+async def add_file(
+    request: Request,
+    name: str = Query(min_length=1, max_length=255),
+    current_user=Depends(get_current_user),
+):
+    """Recibe el contenido tal cual en el cuerpo, con su Content-Type."""
+    async with received_file(request) as content:
         return await run_in_threadpool(
             store_file,
             current_user["client"],
             current_user["id"],
-            Path(temporary.name),
+            content,
             name,
             request.headers.get("content-type"),
         )
+
+
+@router.get("/{file_id}/text", response_model=FileTextResponse)
+def read_file_text(file_id: UUID, current_user=Depends(get_current_user)):
+    return get_file_text(current_user["client"], str(file_id), current_user["id"])
 
 
 @router.get("/{file_id}/link", response_model=FileLinkResponse)
