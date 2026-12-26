@@ -90,6 +90,8 @@ class FakeSupabaseClient:
         self.storage = FakeStorage()
         self.storage_total = 1000
         self.backup_token = "backup-token"
+        self.search_results = []
+        self.searches = []
         self._next_id = 1
         self.execute_errors = []
 
@@ -101,6 +103,9 @@ class FakeSupabaseClient:
             contents = self.storage.files.objects.values()
             used = sum(len(content) for content, _ in contents)
             return FakeRpc([{"used": used, "total": self.storage_total}])
+        if name == "search_saved":
+            self.searches.append(params)
+            return FakeRpc(deepcopy(self.search_results))
         assert name == "is_backup_token"
         return FakeRpc(params["candidate"] == self.backup_token)
 

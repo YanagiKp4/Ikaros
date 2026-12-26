@@ -163,6 +163,13 @@ El modelo es Gemma 4 en Cloudflare Workers AI. Solo elige que accion ejecutar: l
 valida los datos, hace el cambio y escribe el resumen. Cada mensaje envia a Cloudflare
 los titulos y fechas de las tareas pendientes y los ultimos mensajes de la conversacion.
 
+Tambien responde preguntas sobre lo guardado. El modelo elige las palabras, la funcion
+`search_saved` de la base busca en notas, tareas y archivos (con el texto de `file_texts`)
+y una segunda llamada responde con los ocho mejores resultados, que tambien van a
+Cloudflare. Esa segunda llamada no lleva herramientas: un documento guardado no puede dar
+ordenes. La busqueda es por palabras, sin tildes y por raiz; los sinonimos los pone el
+modelo.
+
 Con un archivo, tambien se envia su contenido. Lo escrito en un archivo es informacion y
 no un pedido: sin un texto de la persona, el asistente solo puede crear tareas y avisos.
 

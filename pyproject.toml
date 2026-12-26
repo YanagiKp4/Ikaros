@@ -39,3 +39,5 @@ select = ["E4", "E7", "E9", "F"]
 [tool.ruff.lint.per-file-ignores]
 # conftest debe fijar las variables de entorno antes de importar la app.
 "tests/conftest.py" = ["E402"]
+# Usa los fixtures de test_assistant, y pytest los pide por su nombre.
+"tests/test_search.py" = ["F401", "F811"]

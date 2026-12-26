@@ -18,6 +18,7 @@ from apps.backend.app.services.ai_service import (
 )
 from apps.backend.app.services.assistant_service import (
     Assistant,
+    can_undo,
     get_assistant,
     undo_message,
 )
@@ -325,7 +326,7 @@ class TelegramInbox:
 
     @staticmethod
     def _undo_button(answer: dict) -> list | None:
-        if not answer["actions"]:
+        if not can_undo(answer):
             return None
         return [[{"text": "↩️ Deshacer", "callback_data": f"undo:{answer['id']}"}]]
 
