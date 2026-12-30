@@ -68,7 +68,7 @@ class _Input(ctypes.Structure):
 class Screen:
     """Se crea y se usa en un solo hilo."""
 
-    def __init__(self, make_room=lambda x, y: None):
+    def __init__(self, make_room=lambda: None):
         import comtypes
         import comtypes.client
 
@@ -285,7 +285,7 @@ class Screen:
         self._focus(window)
         top = self._window_at(x, y)
         if self._process(top) == os.getpid():
-            self._make_room(x, y)
+            self._make_room()
             time.sleep(0.3)
             top = self._window_at(x, y)
         # Otra ventana encima, quizá la de Ikaros: el clic caería donde no debe.

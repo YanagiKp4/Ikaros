@@ -305,14 +305,10 @@ class Ikaros:
         left = area.width - self.window.width - 16 if self._corner == "right" else 16
         self.window.move(area.x + left, area.y + area.height - self.window.height - 64)
 
-    def _make_room(self, x: int, y: int):
-        """Se pasa al otro lado si tapa lo que hay que tocar."""
-        area = webview.screens[0]
-        middle = area.x + area.width / 2
-        side = "left" if x > middle else "right"
-        if side != self._corner:
-            self._corner = side
-            self._go_to_corner()
+    def _make_room(self):
+        """Se pasa al otro lado, porque tapa lo que hay que tocar."""
+        self._corner = "left" if self._corner == "right" else "right"
+        self._go_to_corner()
 
     def answered(self, text: str):
         """La respuesta del asistente. Solo vale la primera, y si se esperaba una."""
