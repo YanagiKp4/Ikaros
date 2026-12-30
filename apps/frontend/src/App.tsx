@@ -10,9 +10,11 @@ import Files from "./features/files/Files";
 import Notes from "./features/notes/Notes";
 import Reminders from "./features/reminders/Reminders";
 import ConnectionCheck from "./features/settings/ConnectionCheck";
+import GoogleSettings from "./features/settings/GoogleSettings";
 import TelegramSettings from "./features/settings/TelegramSettings";
 import VoiceSettings from "./features/settings/VoiceSettings";
 import Tasks from "./features/tasks/Tasks";
+import { returnedFromGoogle } from "./lib/google";
 import { confirmLeaving } from "./lib/unsaved";
 
 type AppView =
@@ -43,7 +45,9 @@ const upcomingItems: NavigationItem[] = [
 
 function App() {
   const { loading: authLoading, session, user, recovering, signOut } = useAuth();
-  const [activeView, setActiveView] = useState<AppView>("dashboard");
+  const [activeView, setActiveView] = useState<AppView>(
+    returnedFromGoogle ? "settings" : "dashboard",
+  );
   const [signingOut, setSigningOut] = useState(false);
   const mountedRef = useRef(false);
 
@@ -56,10 +60,10 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!session) {
+    if (!authLoading && !session) {
       setActiveView("dashboard");
     }
-  }, [session]);
+  }, [authLoading, session]);
 
   function navigate(view: AppView) {
     if (confirmLeaving()) {
@@ -129,6 +133,7 @@ function App() {
           </header>
           <VoiceSettings />
           <TelegramSettings />
+          <GoogleSettings />
           <ConnectionCheck />
         </section>
       );

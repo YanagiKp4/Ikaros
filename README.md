@@ -36,11 +36,12 @@ El backend actual incluye:
   de una foto o un documento se crean las tareas y reminders que hagan falta.
 - Pedidos por voz desde la web: se habla tocando la esfera y la respuesta se escucha con
   la voz del navegador. El audio no se guarda.
+- Preguntas sobre el calendario y el correo de Google, solo de lectura.
 - Un frontend React en `apps/frontend` con sesion, recuperacion de contrasena,
   Dashboard, asistente, tareas, notas, archivos, recordatorios y vinculacion de Telegram.
 - Una suite de tests para autenticacion, tareas, reminders, schemas, routers y worker.
 
-Calendar, Memory, email, push, WhatsApp, Android e iOS no estan implementados actualmente.
+Memory, email, push, WhatsApp, Android e iOS no estan implementados actualmente.
 
 ## Arquitectura actual
 
@@ -114,6 +115,8 @@ valores reales en el repositorio.
 - `TELEGRAM_BOT_USERNAME`: nombre del bot, usado por la API para crear el enlace.
 - `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_AI_TOKEN`: cuenta y clave de Cloudflare
   Workers AI para el asistente. Sin ellas, el asistente queda apagado.
+- `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`: cliente de Google para leer el
+  calendario y el correo. Sin ellas, esa parte queda apagada.
 - `ASSISTANT_TIME_ZONE`: zona horaria de los pedidos por Telegram
   (`America/Lima` si no se indica).
 - `REMINDER_WORKER_INTERVAL_SECONDS`: intervalo positivo entre ciclos del worker.
@@ -180,6 +183,24 @@ El plan gratuito incluye 10.000 neuronas por dia y se renueva a las 00:00 UTC. A
 agotarse, el asistente avisa y no hay cobro.
 
 La clave se crea en el panel de Cloudflare, en Workers AI, "Use REST API".
+
+## Google Calendar y Gmail
+
+El asistente responde preguntas sobre el calendario y el correo. Los permisos son
+`calendar.readonly` y `gmail.readonly`: no puede enviar, borrar ni cambiar nada.
+
+1. En Google Cloud, crea un proyecto en modo **Personal**, con un cliente "Web
+   application". Ese modo es para una sola cuenta: no pide verificacion y el permiso no
+   vence a los 7 dias. La direccion de regreso es la de la web seguida de `/google`,
+   por ejemplo `http://localhost:5173/google`.
+2. En la biblioteca de API del proyecto, activa Google Calendar API y Gmail API.
+3. Copia el cliente y su secreto en `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`.
+4. En la web, Configuracion, pulsa "Conectar Google".
+
+El permiso se guarda en `google_accounts` y no sirve sin el secreto del servidor. Los
+eventos y correos se leen al preguntar y no se guardan, pero la respuesta queda en la
+conversacion. Para responder, hasta 40 eventos u 8 correos se envian a Cloudflare. Esa
+llamada no lleva herramientas y los enlaces se quitan: un correo no puede dar ordenes.
 
 ## Publicacion sin costo
 
@@ -280,7 +301,7 @@ Pendiente, sin orden definitivo:
 
 - Audios, imagenes y documentos.
 - Memoria y busqueda.
-- Calendario.
+- Vista de calendario en la web.
 - App instalable desde el navegador.
 
 WhatsApp y las tiendas de apps quedan fuera porque cobran.
