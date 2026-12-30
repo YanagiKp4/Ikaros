@@ -1,4 +1,5 @@
 import base64
+import re
 from pathlib import Path
 
 import httpx
@@ -13,7 +14,8 @@ MODEL = "@cf/google/gemma-4-26b-a4b-it"
 SPEECH_MODEL = "@cf/openai/whisper-large-v3-turbo"
 # Transcribir tarda cerca de un segundo por cada nueve de audio.
 SPEECH_TIMEOUT_SECONDS = 240
-DAILY_QUOTA_CODE = 3036
+# El código cambia entre rutas; siempre va en el texto del error.
+DAILY_QUOTA_ERROR = re.compile(r"\b(3036|4006)\b")
 # Con estas frases de muestra, Whisper escribe bien el nombre de Ikaros y no confunde
 # "pagar" con "parar".
 SPOKEN_REQUEST_HINT = (
@@ -143,7 +145,7 @@ class WorkersAi:
             raise AiError("Workers AI no respondió") from error
 
         if response.status_code != httpx.codes.OK:
-            if _has_error_code(response, DAILY_QUOTA_CODE):
+            if response.status_code == 429 and DAILY_QUOTA_ERROR.search(response.text):
                 raise AiQuotaExceeded
             raise AiError(f"Workers AI respondió HTTP {response.status_code}")
 
@@ -151,8 +153,3 @@ class WorkersAi:
             return response.json()
         except ValueError as error:
             raise AiError("Respuesta ilegible de Workers AI") from error
-
-
-def _has_error_code(response: httpx.Response, code: int) -> bool:
-    # El formato del error cambia entre rutas; el código siempre va en el texto.
-    return response.status_code == 429 and str(code) in response.text
