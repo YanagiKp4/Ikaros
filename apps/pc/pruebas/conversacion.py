@@ -17,7 +17,7 @@ PORT = 8123
 notes = serve(PORT)
 failures = []
 models.download(config.MODELS, lambda _: None)
-config.save(config.Settings(address=f"http://localhost:{PORT}", trained=True))
+config.save(config.Settings())
 created = []
 spoken = []
 
@@ -59,10 +59,23 @@ def fake_microphone(ears, running):
 
 def scenario(ikaros):
     try:
-        check("la página recibió el programa", wait(lambda n: n[0] == "api", 120))
+        page = ikaros.window.evaluate_js
+        while page("window.pywebview && !document.getElementById('address').hidden") is not True:
+            time.sleep(0.2)
+        page("document.getElementById('url').value = 'http://otra.dev'; send()")
+        time.sleep(1)
+        check("rechaza una dirección insegura", not ikaros.settings.address)
+        page(f"document.getElementById('url').value = 'http://localhost:{PORT}'; send()")
         while not created:
             time.sleep(0.2)
         ears, engine = created[0], ikaros.voice._engine
+        for _ in range(8):
+            if not ikaros.settings.trained:
+                say(ears, engine, "Ikaros.")
+        check("aprendió su nombre", ikaros.settings.learned)
+        print("Aprendido:", ikaros.settings.learned)
+        check("la página recibió el programa", wait(lambda n: n[0] == "api", 60))
+        time.sleep(1)
         say(ears, engine, "Mañana voy al banco con mi hermano.")
         time.sleep(1)
         check("ignora lo que no es para él", not any(
