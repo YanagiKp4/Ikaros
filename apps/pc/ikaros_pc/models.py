@@ -1,9 +1,6 @@
 """Descarga una sola vez lo necesario para oír y hablar en español sin internet."""
-import ctypes
 import hashlib
-import importlib.util
 import shutil
-import sys
 import tarfile
 import urllib.request
 from collections.abc import Callable
@@ -80,20 +77,8 @@ def download(folder: Path, report: Callable[[float], None]):
     report(1.0)
 
 
-def engine():
-    """Windows trae un onnxruntime.dll antiguo que se cargaría en vez del correcto."""
-    if sys.platform == "win32":
-        spec = importlib.util.find_spec("sherpa_onnx")
-        for library in Path(spec.origin).parent.rglob("onnxruntime.dll"):
-            # Ya cargado con ese nombre, Windows no busca otro.
-            ctypes.WinDLL(str(library))
-    import sherpa_onnx
-
-    return sherpa_onnx
-
-
 def load_hearing(folder: Path) -> Callable:
-    sherpa_onnx = engine()
+    import sherpa_onnx
 
     model = folder / HEARING.name
     recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
@@ -115,7 +100,7 @@ def load_hearing(folder: Path) -> Callable:
 
 
 def load_voice_detector(folder: Path):
-    sherpa_onnx = engine()
+    import sherpa_onnx
 
     config = sherpa_onnx.VadModelConfig()
     config.silero_vad.model = str(folder / VOICE_DETECTOR.name)
@@ -127,7 +112,7 @@ def load_voice_detector(folder: Path):
 
 
 def load_speech(folder: Path):
-    sherpa_onnx = engine()
+    import sherpa_onnx
 
     model = folder / SPEECH.name
     return sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(
