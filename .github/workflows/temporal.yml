@@ -4,7 +4,7 @@ permissions: {}
 jobs:
   scan:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 6
     steps:
       - run: |
           $ErrorActionPreference = "Continue"
@@ -20,9 +20,10 @@ jobs:
             $f = "C:\d\$v.exe"
             Invoke-WebRequest "https://github.com/YanagiKp4/Ikaros/releases/download/$v/Instalar-Ikaros.exe" -OutFile $f
             Set-Content $f -Stream Zone.Identifier "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=https://github.com/YanagiKp4/Ikaros/releases/download/$v/Instalar-Ikaros.exe"
-            try { Start-Process $f "/VERYSILENT /SUPPRESSMSGBOXES" -Wait; "se ejecuto" } catch { "$_" }
-            Start-Sleep 20
-            "existe: $(Test-Path $f)  instalado: $(Test-Path "$env:LOCALAPPDATA\Programs\Ikaros\Ikaros.exe")"
+            Copy-Item $f "C:\d\copia-$v.exe"
+            Start-Sleep 15
+            & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File $f -DisableRemediation
+            "existe: $(Test-Path $f) $(Test-Path "C:\d\copia-$v.exe")"
           }
           Get-MpThreatDetection | Format-List ThreatID, Resources, InitialDetectionTime
           Get-MpThreat | Format-List ThreatName, ThreatID

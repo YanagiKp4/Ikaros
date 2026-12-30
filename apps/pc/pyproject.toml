@@ -16,8 +16,5 @@ dependencies = [
     "sounddevice",
 ]
 
-[dependency-groups]
-dev = ["pyinstaller"]
-
 [tool.uv]
 package = false

@@ -1,4 +1,4 @@
-; Instala solo para la persona, sin pedir permiso de administrador.
+﻿; Instala solo para la persona, sin pedir permiso de administrador.
 #ifndef Version
   #define Version "0.0.0"
 #endif
@@ -17,8 +17,8 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir=dist
 OutputBaseFilename=Instalar-Ikaros
-SetupIconFile=build\ikaros.ico
-UninstallDisplayIcon={app}\Ikaros.exe
+SetupIconFile=dist\Ikaros\ikaros.ico
+UninstallDisplayIcon={app}\ikaros.ico
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -29,25 +29,29 @@ Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\_internal"
+Type: files; Name: "{app}\Ikaros.exe"
+Type: filesandordirs; Name: "{app}\python"
+Type: filesandordirs; Name: "{app}\ikaros_pc"
 
 [Files]
 Source: "dist\Ikaros\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 Source: "build\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsWebView
 
 [Icons]
-Name: "{userprograms}\Ikaros"; Filename: "{app}\Ikaros.exe"
-Name: "{userdesktop}\Ikaros"; Filename: "{app}\Ikaros.exe"
+Name: "{userprograms}\Ikaros"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\ikaros.py"""; IconFilename: "{app}\ikaros.ico"; AppUserModelID: "Ikaros"
+Name: "{userdesktop}\Ikaros"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\ikaros.py"""; IconFilename: "{app}\ikaros.ico"; AppUserModelID: "Ikaros"
 
 [Run]
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Instalando un componente de Microsoft..."; Check: NeedsWebView
-Filename: "{app}\Ikaros.exe"; Description: "Abrir Ikaros"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\ikaros.py"""; Description: "Abrir Ikaros"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "{sys}\taskkill.exe"; Parameters: "/im Ikaros.exe /f"; Flags: runhidden; RunOnceId: "cerrar"
+Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\ikaros.py"" --salir"; RunOnceId: "cerrar"
 
 ; Al desinstalar no queda nada: ni ajustes, ni modelos, ni la sesión.
 [UninstallDelete]
 Type: filesandordirs; Name: "{localappdata}\Ikaros"
+Type: filesandordirs; Name: "{app}"
 
 [Code]
 const
@@ -63,14 +67,18 @@ begin
     or (Version = '') or (Version = '0.0.0.0');
 end;
 
-// La X solo esconde a Ikaros: para reemplazarlo hay que terminarlo.
+// La X solo esconde a Ikaros: para reemplazarlo hay que pedirle que termine.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
+  Python: String;
 begin
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/im Ikaros.exe /f', '', SW_HIDE, ewWaitUntilTerminated, Code);
-  Sleep(1000);
+  Python := ExpandConstant('{app}\python\pythonw.exe');
+  if FileExists(Python) then
+    Exec(Python, ExpandConstant('"{app}\ikaros.py" --salir'), '', SW_SHOWNORMAL, ewWaitUntilTerminated, Code);
   Result := '';
+  if CheckForMutexes('IkarosPC') then
+    Result := 'Ikaros está abierto. Haz clic derecho en su icono, junto al reloj, elige Salir y vuelve a abrir este instalador.';
 end;
 
 procedure CurUninstallStepChanged(Step: TUninstallStep);
