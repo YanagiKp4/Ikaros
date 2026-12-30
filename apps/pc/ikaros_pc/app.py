@@ -11,7 +11,7 @@ import webview
 
 from . import config, models
 from .commands import parse
-from .ears import Ears, listen
+from .ears import Ears, find_microphones, listen
 from .voice import Voice
 from .wake import learnable
 from .windows import Computer
@@ -119,13 +119,25 @@ class Ikaros:
 
     def _listen_forever(self):
         warned = False
+
+        def on_open():
+            nonlocal warned
+            if warned:
+                warned = False
+                self.tell_page("problem", "")
+                self.set_state("idle")
+
         while self._running:
             if not self.settings.microphone:
                 threading.Event().wait(0.3)
                 continue
             try:
-                listen(self.ears, lambda: self._running and self.settings.microphone)
-                warned = False
+                if warned:
+                    find_microphones()
+                listen(
+                    self.ears, lambda: self._running and self.settings.microphone,
+                    on_open,
+                )
             except Exception:
                 # Sin micrófono, o se desconectó: se prueba otra vez.
                 if not warned:

@@ -51,7 +51,7 @@ def say(ears, engine, text):
         ears.feed(samples[start:start + BLOCK])
 
 
-def fake_microphone(ears, running):
+def fake_microphone(ears, running, on_open):
     created.append(ears)
     while running():
         time.sleep(0.2)

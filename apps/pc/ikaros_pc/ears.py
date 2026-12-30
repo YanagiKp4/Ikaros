@@ -123,7 +123,15 @@ class Ears:
             self._on_wake()
 
 
-def listen(ears: Ears, running: Callable[[], bool]):
+def find_microphones():
+    """Vuelve a mirar qué está conectado: la lista se hace una sola vez al empezar."""
+    import sounddevice
+
+    sounddevice._terminate()
+    sounddevice._initialize()
+
+
+def listen(ears: Ears, running: Callable[[], bool], on_open: Callable[[], None]):
     """Pasa el micrófono a los oídos hasta que se apague."""
     import sounddevice
 
@@ -139,6 +147,7 @@ def listen(ears: Ears, running: Callable[[], bool]):
     with sounddevice.InputStream(
         samplerate=RATE, blocksize=BLOCK, channels=1, dtype="float32", callback=receive
     ):
+        on_open()
         while running():
             try:
                 ears.feed(blocks.get(timeout=0.5))
