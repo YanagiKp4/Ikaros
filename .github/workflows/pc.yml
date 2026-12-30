@@ -60,7 +60,7 @@ jobs:
           uv run python pruebas/instalado.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           # Una version nueva se instala con Ikaros abierto y conserva los ajustes.
-          $old = (Get-Process Ikaros).Id
+          $old = (Get-Process pythonw).Id
           $again = Start-Process dist\Instalar-Ikaros.exe "/VERYSILENT /SUPPRESSMSGBOXES" -Wait -PassThru
           if ($again.ExitCode) { throw "No se pudo actualizar" }
           if (Get-Process -Id $old -ErrorAction SilentlyContinue) { throw "Quedo el programa anterior" }
@@ -70,7 +70,10 @@ jobs:
           Start-Process "$env:LOCALAPPDATA\Programs\Ikaros\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES" -Wait
           Start-Sleep 5
           if (Test-Path "$env:LOCALAPPDATA\Ikaros") { throw "Quedaron datos" }
-          if (Test-Path "$env:LOCALAPPDATA\Programs\Ikaros\Ikaros.exe") { throw "Quedo el programa" }
+          if (Test-Path "$env:LOCALAPPDATA\Programs\Ikaros") { throw "Quedo el programa" }
+
+      - name: Revisar con Microsoft Defender
+        run: pruebas/defender.ps1 dist\Instalar-Ikaros.exe
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ !cancelled() }}

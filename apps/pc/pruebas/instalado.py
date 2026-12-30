@@ -11,7 +11,10 @@ from pruebas.pagina import serve  # noqa: E402
 
 notes = serve(8123)
 folder = Path(os.environ["LOCALAPPDATA"])
-program = subprocess.Popen([folder / "Programs" / "Ikaros" / "Ikaros.exe"])
+program = subprocess.Popen([
+    folder / "Programs" / "Ikaros" / "python" / "pythonw.exe",
+    folder / "Programs" / "Ikaros" / "ikaros.py",
+])
 limit = time.monotonic() + 120
 while time.monotonic() < limit and not any(note[0] == "state" for note in notes):
     time.sleep(0.5)

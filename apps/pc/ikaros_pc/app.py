@@ -22,6 +22,7 @@ TRAINING_TIMES = 4
 ANSWER_SECONDS = 120
 START_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 START_PAGE = Path(__file__).with_name("inicio.html")
+ICON = Path(__file__).parents[1] / "ikaros.ico"
 
 
 class Ikaros:
@@ -369,19 +370,17 @@ def starts_with_windows() -> bool:
         return False
 
 
-def switch_start_with_windows():
+def set_start_with_windows(enabled: bool):
     import winreg
 
-    enabled = starts_with_windows()
+    command = f'"{sys.executable}" "{Path(sys.argv[0]).resolve()}" --oculto'
     with winreg.OpenKey(
         winreg.HKEY_CURRENT_USER, START_KEY, access=winreg.KEY_SET_VALUE
     ) as key:
         if enabled:
-            winreg.DeleteValue(key, "Ikaros")
+            winreg.SetValueEx(key, "Ikaros", 0, winreg.REG_SZ, command)
         else:
-            winreg.SetValueEx(
-                key, "Ikaros", 0, winreg.REG_SZ, f'"{sys.executable}" --oculto'
-            )
+            winreg.DeleteValue(key, "Ikaros")
 
 
 def start_icon(ikaros: Ikaros):
@@ -401,7 +400,8 @@ def start_icon(ikaros: Ikaros):
             ),
             pystray.MenuItem("Enseñarle mi voz otra vez", do(ikaros.train_again)),
             pystray.MenuItem(
-                "Iniciar con Windows", do(switch_start_with_windows),
+                "Iniciar con Windows",
+                do(lambda: set_start_with_windows(not starts_with_windows())),
                 checked=lambda _: starts_with_windows(),
             ),
             pystray.Menu.SEPARATOR,
@@ -411,27 +411,69 @@ def start_icon(ikaros: Ikaros):
     ikaros.icon.run_detached()
 
 
-def already_open() -> bool:
-    """Dos programas oyendo a la vez responderían dos veces."""
-    import ctypes
+class OtherIkaros:
+    """El Ikaros que ya está abierto: dos oyendo a la vez responderían dos veces."""
 
-    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-    # Windows lo suelta solo cuando el programa termina.
-    kernel.CreateMutexW(None, False, "IkarosPC")
-    return ctypes.get_last_error() == 183
+    def __init__(self):
+        import ctypes
+
+        self._kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        for name in ("CreateMutexW", "OpenMutexW", "CreateEventW"):
+            getattr(self._kernel, name).restype = ctypes.c_void_p
+        self._pointer = ctypes.c_void_p
+        # Windows los suelta solo cuando el programa termina.
+        self._show = self._kernel.CreateEventW(None, False, False, "IkarosPCAbrir")
+        self._quit = self._kernel.CreateEventW(None, False, False, "IkarosPCSalir")
+
+    def is_open(self) -> bool:
+        mutex = self._kernel.OpenMutexW(0x100000, False, "IkarosPC")
+        if mutex:
+            self._kernel.CloseHandle(self._pointer(mutex))
+        return bool(mutex)
+
+    def show(self):
+        self._kernel.SetEvent(self._pointer(self._show))
+
+    def quit(self):
+        """Lo cierra y espera, para que el instalador pueda reemplazarlo."""
+        self._kernel.SetEvent(self._pointer(self._quit))
+        for _ in range(100):
+            if not self.is_open():
+                return
+            threading.Event().wait(0.1)
+
+    def become(self, ikaros: Ikaros):
+        """Desde ahora el que está abierto es este, y atiende a los demás."""
+        self._kernel.CreateMutexW(None, False, "IkarosPC")
+
+        def attend(event, action: Callable[[], None]):
+            while True:
+                self._kernel.WaitForSingleObject(self._pointer(event), -1)
+                action()
+
+        for pair in ((self._show, ikaros.show), (self._quit, ikaros.quit)):
+            threading.Thread(target=attend, args=pair, daemon=True).start()
 
 
 def main():
+    other = OtherIkaros()
+    if other.is_open():
+        other.quit() if "--salir" in sys.argv else other.show()
+        return
+    if "--salir" in sys.argv:
+        return
     config.FOLDER.mkdir(parents=True, exist_ok=True)
     # Nunca se registra lo que se oyó.
     logging.basicConfig(
         filename=config.FOLDER / "errores.log", filemode="w", level=logging.WARNING,
         format="%(asctime)s %(message)s",
     )
-    if already_open():
-        return
     settings = config.load()
     ikaros = Ikaros(settings)
+    other.become(ikaros)
+    if starts_with_windows():
+        # Una versión anterior pudo dejar otra ruta.
+        set_start_with_windows(True)
     ikaros.window = webview.create_window(
         "Ikaros", START_PAGE.as_uri(), js_api=PageApi(ikaros), width=420, height=640,
         min_size=(360, 480), background_color="#030c16",
@@ -441,5 +483,6 @@ def main():
     webview.start(
         lambda: start_icon(ikaros), private_mode=False,
         storage_path=str(config.WEB_DATA), gui="edgechromium",
+        icon=str(ICON) if ICON.exists() else None,
     )
     ikaros._running = False
