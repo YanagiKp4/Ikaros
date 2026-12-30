@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/errors";
 import { apiGet } from "../../api/client";
 import { formatChannel, type Reminder, type Task } from "../../api/models";
-import DayArc from "../../components/DayArc";
+import DayReactor from "../../components/DayReactor";
 import {
   describeDueDate,
   formatAgendaDay,
@@ -150,7 +150,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
         </div>
       </header>
 
-      <DayArc marks={todayReminders} />
+      <DayReactor marks={todayReminders} />
 
       {loading ? (
         <p className="muted" aria-live="polite">Cargando datos...</p>

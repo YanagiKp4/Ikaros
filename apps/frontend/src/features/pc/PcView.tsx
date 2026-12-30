@@ -3,15 +3,16 @@ import { useEffect, useRef, useState } from "react";
 import { apiPost } from "../../api/client";
 import type { AssistantMessage } from "../../api/models";
 import Brand from "../../components/Brand";
+import Reactor from "../../components/Reactor";
 import { pcProgram } from "../../lib/pc";
+import type { ReactorState } from "../../lib/reactor";
 import { sendError } from "../assistant/Assistant";
-import Orb, { type OrbState } from "../assistant/Orb";
 
-type PcState = OrbState | "off" | "deaf";
+type PcState = Exclude<ReactorState, "home"> | "deaf";
 type Exchange = { question: string; answer: string | null };
 
 const LABELS: Record<PcState, string> = {
-  idle: "Di “Ikaros” o toca la esfera",
+  idle: "Di “Ikaros” o toca las alas",
   listening: "Te escucho",
   thinking: "Un momento...",
   speaking: "Toca para callarme",
@@ -88,7 +89,7 @@ export default function PcView({ onSignOut }: { onSignOut: () => void }) {
           disabled={state === "thinking" || state === "deaf"}
           onClick={() => void pcProgram()?.touch()}
         >
-          <Orb state={silent ? "idle" : state} level={() => levelRef.current} />
+          <Reactor state={silent ? "off" : state} level={() => levelRef.current} />
         </button>
         <p role="status">{LABELS[state]}</p>
       </div>

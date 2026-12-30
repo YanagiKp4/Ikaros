@@ -1,28 +1,26 @@
-/* Ikaros: el mar color vino de Homero, la cera de las alas y el arco del sol. */
+/* Ikaros: un reactor de luz azul con alas, sobre la noche. */
 :root {
   color-scheme: dark;
 
-  --sea: #1a111f;
-  --deep: #120b16;
-  --sky: #2d1d35;
-  --raised: #35243c;
-  --line: #45334c;
-  --control-line: #7d6986;
-  --feather: #f1e8e4;
-  --mist: #b5a4b6;
-  --wax: #e9c48a;
-  --wax-bright: #f4d7a6;
-  --coral: #f29a88;
+  --night: #030c16;
+  --deep: #02080f;
+  --panel: #071827;
+  --raised: #0d2a40;
+  --line: #17405c;
+  --control-line: #4b7d99;
+  --text: #e6f7ff;
+  --mist: #8db4c9;
+  --energy: #6bd6ff;
+  --energy-bright: #a6e7ff;
+  --amber: #ffc56b;
+  --coral: #ff9d86;
 
-  --display: "Marcellus", Georgia, serif;
-  --body: "Alegreya Sans", "Segoe UI", sans-serif;
-
-  font-family: var(--body);
-  font-size: 112.5%;
+  font-family: "Saira", "Segoe UI", sans-serif;
+  font-size: 106.25%;
   line-height: 1.45;
   font-variant-numeric: lining-nums tabular-nums;
-  color: var(--feather);
-  background: var(--sea);
+  color: var(--text);
+  background: var(--night);
 }
 
 *,
@@ -51,8 +49,7 @@ ul {
 
 h1,
 h2 {
-  font-family: var(--display);
-  font-weight: 400;
+  font-weight: 500;
   text-wrap: balance;
 }
 
@@ -76,16 +73,16 @@ small {
 }
 
 a {
-  color: var(--wax);
+  color: var(--energy);
   text-underline-offset: 0.2em;
 }
 
 a:hover {
-  color: var(--wax-bright);
+  color: var(--energy-bright);
 }
 
 :focus-visible {
-  outline: 2px solid var(--wax);
+  outline: 2px solid var(--energy);
   outline-offset: 2px;
 }
 
@@ -106,10 +103,10 @@ textarea {
 }
 
 button {
-  min-height: 2.6rem;
+  min-height: 2.75rem;
   padding: 0.4rem 1.1rem;
   border: 1px solid var(--control-line);
-  border-radius: 6px;
+  border-radius: 2px;
   background: transparent;
   font-weight: 500;
   cursor: pointer;
@@ -127,15 +124,15 @@ button:disabled {
 }
 
 .button-primary {
-  border-color: var(--wax);
-  background: var(--wax);
+  border-color: var(--energy);
+  background: var(--energy);
   color: var(--deep);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .button-primary:hover:not(:disabled) {
-  border-color: var(--wax-bright);
-  background: var(--wax-bright);
+  border-color: var(--energy-bright);
+  background: var(--energy-bright);
 }
 
 .button-quiet {
@@ -145,7 +142,7 @@ button:disabled {
 
 .button-quiet:hover:not(:disabled) {
   border-color: transparent;
-  color: var(--feather);
+  color: var(--text);
 }
 
 .button-danger {
@@ -173,8 +170,8 @@ button:disabled {
 
 .form-panel {
   padding: 1.25rem;
-  border-radius: 14px;
-  background: var(--sky);
+  border-radius: 4px;
+  background: var(--panel);
 }
 
 .form-row {
@@ -194,9 +191,9 @@ textarea {
   min-height: 2.9rem;
   padding: 0.5rem 0.8rem;
   border: 1px solid var(--control-line);
-  border-radius: 6px;
+  border-radius: 2px;
   background: var(--deep);
-  color: var(--feather);
+  color: var(--text);
 }
 
 input:hover,
@@ -212,7 +209,7 @@ textarea::placeholder {
 }
 
 select option {
-  background: var(--sky);
+  background: var(--panel);
 }
 
 .actions {
@@ -224,13 +221,13 @@ select option {
 .notice,
 .app-alert {
   padding: 0.65rem 0.9rem;
-  border-radius: 6px;
+  border-radius: 2px;
   background: var(--raised);
 }
 
 .notice-error,
 .app-alert {
-  background: #3a1d24;
+  background: #3a1a18;
   color: var(--coral);
 }
 
@@ -244,101 +241,78 @@ select option {
 .brand {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
-  font-family: var(--display);
-  font-size: 1.5rem;
+  gap: 0.7rem;
+  font-size: 1.65rem;
+  font-weight: 600;
   line-height: 1;
 }
 
 .brand svg {
-  width: 1.8rem;
-  fill: none;
-  stroke: var(--feather);
-  stroke-width: 1.6;
-  stroke-linecap: round;
+  width: 3.2rem;
+  fill: var(--energy);
 }
 
-.brand circle {
-  fill: var(--wax);
-  stroke: none;
+.brand-ring {
+  fill: none;
+  stroke: var(--energy);
+  stroke-width: 4;
+}
+
+.brand .brand-core {
+  fill: var(--text);
 }
 
 /* Estructura */
 
 .app-shell {
-  display: grid;
-  grid-template-columns: 15rem minmax(0, 1fr);
   min-height: 100vh;
 }
 
-.app-sidebar {
+.app-bar {
   position: sticky;
+  z-index: 1;
   top: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2.25rem;
-  height: 100vh;
-  padding: 2rem 1rem 1.25rem;
-  overflow-y: auto;
-  background: var(--deep);
-}
-
-.app-sidebar .brand {
-  padding-left: 0.75rem;
+  display: grid;
+  grid-template-columns: auto auto auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  max-width: 80rem;
+  margin: 0 auto;
+  padding: 0.8rem clamp(1.25rem, 4vw, 3.25rem);
+  background: var(--night);
 }
 
 .app-nav {
-  display: grid;
-  gap: 0.15rem;
+  display: flex;
+  gap: 0.2rem;
 }
 
 .app-nav button {
-  padding: 0.4rem 0.75rem;
+  flex: none;
+  padding: 0.4rem 0.65rem;
+  border-width: 0 0 2px;
   border-color: transparent;
+  border-radius: 0;
   color: var(--mist);
-  text-align: left;
 }
 
-.app-nav button:hover {
+.app-nav button:hover:not(:disabled) {
   border-color: transparent;
-  color: var(--feather);
+  background: transparent;
+  color: var(--text);
 }
 
-.app-nav button[aria-current="page"] {
-  background: var(--raised);
-  color: var(--wax);
-}
-
-.app-nav-heading {
-  margin-top: 1.5rem;
-  padding: 0 0.75rem 0.25rem;
-  color: var(--mist);
-  font-size: 0.89rem;
-}
-
-.app-account {
-  display: grid;
-  gap: 0.25rem;
-  margin-top: auto;
-}
-
-.app-account p {
-  overflow: hidden;
-  padding: 0 0.75rem;
-  color: var(--mist);
-  font-size: 0.89rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.app-account button {
-  padding: 0.4rem 0.75rem;
-  color: var(--feather);
-  text-align: left;
+.app-nav button[aria-current="page"],
+.app-nav button[aria-current="page"]:hover:not(:disabled) {
+  border-color: var(--energy);
+  color: var(--energy);
 }
 
 .app-content {
-  padding: clamp(1.25rem, 4vw, 3.25rem);
+  max-width: 80rem;
+  margin: 0 auto;
+  padding: clamp(1rem, 2.5vw, 2rem) clamp(1.25rem, 4vw, 3.25rem) 3.25rem;
 }
 
 .app-loading {
@@ -352,8 +326,6 @@ select option {
 .page {
   display: grid;
   gap: 2.25rem;
-  max-width: 68rem;
-  margin: 0 auto;
 }
 
 .page-header {
@@ -452,8 +424,8 @@ input[type="checkbox"] {
 }
 
 input[type="checkbox"]:checked {
-  border-color: var(--wax);
-  background: var(--wax);
+  border-color: var(--energy);
+  background: var(--energy);
 }
 
 input[type="checkbox"]:checked::before {
@@ -493,7 +465,7 @@ input[type="checkbox"]:checked::before {
 
 .note-open:hover:not(:disabled) {
   background: transparent;
-  color: var(--wax);
+  color: var(--energy);
 }
 
 .note-preview {
@@ -542,7 +514,7 @@ input[type="checkbox"]:checked::before {
 
 .is-mine .chat-text {
   padding: 0.6rem 0.95rem;
-  border-radius: 14px 14px 4px 14px;
+  border-radius: 10px 10px 2px 10px;
   background: var(--raised);
 }
 
@@ -554,7 +526,7 @@ input[type="checkbox"]:checked::before {
 .chat-log .button-quiet {
   min-height: 0;
   padding: 0.2rem 0;
-  color: var(--wax);
+  color: var(--energy);
 }
 
 .chat-form {
@@ -565,7 +537,7 @@ input[type="checkbox"]:checked::before {
   align-items: end;
   gap: 0.6rem;
   padding: 0.75rem 0 1rem;
-  background: var(--sea);
+  background: var(--night);
 }
 
 .voice {
@@ -577,19 +549,23 @@ input[type="checkbox"]:checked::before {
 }
 
 .chat-form .voice-orb {
-  width: 8.5rem;
+  width: min(17rem, 100%);
   height: 8.5rem;
   min-height: 0;
   padding: 0;
   border: 0;
-  border-radius: 50%;
 }
 
 .voice-orb:hover:not(:disabled) {
   background: transparent;
 }
 
-.voice-orb canvas {
+/* Mientras piensa no se puede tocar, pero su luz sigue viva. */
+.voice-orb:disabled {
+  opacity: 1;
+}
+
+.reactor {
   display: block;
   width: 100%;
   height: 100%;
@@ -611,16 +587,17 @@ input[type="checkbox"]:checked::before {
 }
 
 .pc .voice-orb {
-  width: min(17rem, 42dvh);
-  height: min(17rem, 42dvh);
+  width: calc(100% + 2.5rem);
+  height: min(18rem, 42dvh);
   min-height: 0;
+  margin: 0 -1.25rem;
   padding: 0;
   border: 0;
-  border-radius: 50%;
 }
 
-.pc .is-off .voice-orb {
-  opacity: 0.35;
+.pc .is-off .voice-orb,
+.pc .is-off .voice-orb:disabled {
+  opacity: 0.5;
 }
 
 .pc-exchange {
@@ -654,12 +631,12 @@ input[type="checkbox"]:checked::before {
   gap: 0.75rem;
   padding: 1.25rem;
   border: 1px dashed var(--control-line);
-  border-radius: 14px;
+  border-radius: 4px;
 }
 
 .file-drop.is-over {
-  border-color: var(--wax);
-  background: var(--sky);
+  border-color: var(--energy);
+  background: var(--panel);
 }
 
 .file-drop progress {
@@ -676,11 +653,11 @@ input[type="checkbox"]:checked::before {
 }
 
 .file-drop progress::-webkit-progress-value {
-  background: var(--wax);
+  background: var(--energy);
 }
 
 .file-drop progress::-moz-progress-bar {
-  background: var(--wax);
+  background: var(--energy);
 }
 
 .file-drop .notice {
@@ -703,8 +680,8 @@ input[type="checkbox"]:checked::before {
   margin-top: 0.5rem;
   padding: 1rem;
   overflow: auto;
-  border-radius: 6px;
-  background: var(--sky);
+  border-radius: 2px;
+  background: var(--panel);
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
@@ -721,130 +698,29 @@ input[type="checkbox"]:checked::before {
 .file-preview video {
   max-width: 100%;
   max-height: 70vh;
-  border-radius: 6px;
+  border-radius: 2px;
 }
 
 .file-preview audio {
   width: min(100%, 30rem);
 }
 
-/* Arco del día */
+/* Reloj del día */
 
-.day-arc-sky {
+.day-reactor {
   position: relative;
-  height: clamp(11rem, 24vw, 17rem);
-  overflow: hidden;
-  border-radius: 14px;
-  background: linear-gradient(var(--sky) 50%, var(--deep) 50%);
+  height: clamp(13rem, 34vw, 26rem);
 }
 
-.day-arc-sky svg {
+/* El centro del reactor está al 60 % del alto del dibujo. */
+.day-reactor-time {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.day-arc-path,
-.day-arc-flown {
-  fill: none;
-  vector-effect: non-scaling-stroke;
-}
-
-.day-arc-path {
-  stroke: #7d6986;
-  stroke-width: 1.5;
-}
-
-.day-arc-flown {
-  stroke: var(--wax);
-  stroke-width: 2;
-  animation: fly 900ms ease-out;
-}
-
-@keyframes fly {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0);
-  }
-}
-
-.day-arc-mark,
-.day-arc-sun {
-  position: absolute;
-  width: 0;
-  height: 0;
-}
-
-.day-arc-mark::before,
-.day-arc-sun::before {
-  content: "";
-  position: absolute;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-}
-
-.day-arc-mark::before {
-  width: 0.8rem;
-  height: 0.8rem;
-  border: 2px solid var(--feather);
-  background: var(--sea);
-}
-
-.day-arc-sun::before {
-  width: 1.5rem;
-  height: 1.5rem;
-  background: var(--wax);
-  box-shadow: 0 0 2.5rem 0.4rem rgb(233 196 138 / 45%);
-}
-
-.day-arc-sun.is-night::before {
-  width: 1.1rem;
-  height: 1.1rem;
-  box-shadow: 0 0 1.5rem 0.1rem rgb(233 196 138 / 25%);
-}
-
-.day-arc-label {
-  position: absolute;
-  bottom: 1.1rem;
-  left: 0;
-  width: max-content;
-  max-width: min(14rem, 40vw);
-  overflow: hidden;
-  color: var(--wax);
+  top: 60%;
+  left: 50%;
+  font-size: clamp(0.8rem, 2.4vw, 1.9rem);
   font-weight: 500;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.day-arc-label.is-below {
-  top: 0.8rem;
-  bottom: auto;
-  color: var(--feather);
-}
-
-.day-arc-hours {
-  position: relative;
-  height: 1.8rem;
-  color: var(--mist);
-  font-size: 0.89rem;
-}
-
-.day-arc-hours span {
-  position: absolute;
-  top: 0.5rem;
-  transform: translateX(-50%);
-}
-
-.day-arc-hours span:first-child {
-  transform: none;
-}
-
-.day-arc-hours span:last-child {
-  transform: translateX(-100%);
+  line-height: 1;
+  transform: translate(-50%, -50%);
 }
 
 /* Inicio */
@@ -887,7 +763,7 @@ input[type="checkbox"]:checked::before {
 .row-time span {
   font-size: 1.2rem;
   line-height: 1.2;
-  color: var(--wax);
+  color: var(--amber);
 }
 
 small.is-late {
@@ -937,14 +813,13 @@ small.is-late {
   padding: clamp(1.5rem, 4vw, 3.5rem);
 }
 
-.auth-intro .day-arc-sky {
-  height: clamp(9rem, 38vh, 24rem);
+.auth-intro .day-reactor {
+  height: clamp(13rem, 48vh, 26rem);
 }
 
 .auth-tagline {
   max-width: 16ch;
   text-wrap: balance;
-  font-family: var(--display);
   font-size: clamp(1.6rem, 1rem + 2.6vw, 3rem);
   line-height: 1.1;
 }
@@ -979,6 +854,21 @@ small.is-late {
   padding: 1.5rem;
 }
 
+@media (max-width: 1100px) {
+  .app-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .app-nav {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    margin: 0 calc(-1 * clamp(1.25rem, 4vw, 3.25rem));
+    padding: 0.2rem clamp(0.6rem, 4vw - 0.65rem, 2.6rem);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+
 @media (max-width: 800px) {
   .note-row {
     grid-template-columns: minmax(0, 1fr);
@@ -994,7 +884,6 @@ small.is-late {
     margin: 0 0 -0.4rem -0.7rem;
   }
 
-  .app-shell,
   .auth-screen,
   .dashboard-columns,
   .reminders-columns,
@@ -1002,53 +891,16 @@ small.is-late {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .app-shell {
-    align-content: start;
-  }
-
-  .app-sidebar {
+  .app-bar {
     position: static;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0.75rem;
-    height: auto;
-    padding: 0.9rem 1.25rem 0.6rem;
-  }
-
-  .app-sidebar .brand {
-    padding-left: 0;
-  }
-
-  .app-account {
-    margin: 0;
-  }
-
-  .app-account p,
-  .app-nav-heading {
-    display: none;
-  }
-
-  .app-nav {
-    grid-row: 2;
-    grid-column: 1 / -1;
-    display: flex;
-    margin: 0 -1.25rem;
-    padding: 0.2rem 1.25rem;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .app-nav button {
-    flex: none;
   }
 
   .auth-screen {
     align-content: start;
   }
 
-  .auth-intro .day-arc-sky {
-    height: 9rem;
+  .auth-intro .day-reactor {
+    height: 11rem;
   }
 
   .auth-tagline {

@@ -34,7 +34,7 @@ El backend actual incluye:
   hasta 20 MB cada uno.
 - Lectura de audios, imagenes y documentos: una nota de voz se atiende como un pedido, y
   de una foto o un documento se crean las tareas y reminders que hagan falta.
-- Pedidos por voz desde la web: se habla tocando la esfera y la respuesta se escucha con
+- Pedidos por voz desde la web: se habla tocando las alas y la respuesta se escucha con
   la voz del navegador. El audio no se guarda.
 - Preguntas sobre el calendario y el correo de Google, solo de lectura.
 - Un frontend React en `apps/frontend` con sesion, recuperacion de contrasena,
