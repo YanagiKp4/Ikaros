@@ -116,7 +116,7 @@ def is_search(element: Element | None) -> bool:
     )
 
 
-def _host(address: str) -> str:
+def host(address: str) -> str:
     text = address.strip()
     if not text or " " in text:
         return ""
@@ -132,7 +132,7 @@ def off_limits(window: Window) -> str | None:
     program = plain(window.program).removesuffix(".exe")
     if program in _PROGRAMS:
         return "Esa ventana no la manejo por seguridad."
-    labels = _host(window.address).split(".")
+    labels = host(window.address).split(".")
     if any(label in _BANK_HOSTS for label in labels) or _BANK_TITLE.search(
         plain(window.title)
     ):
@@ -181,8 +181,10 @@ def judge(action: Action, window: Window) -> Ask | Refuse | None:
         return Ask(f"¿Presiono Enter en “{_short(place or window.title)}”?")
 
     element = window.element(action.number)
-    if element is None or element.kind == "text":
+    if element is None:
         return Refuse("Ese elemento no está en la pantalla.")
+    if element.kind == "text":
+        return Refuse("Es solo texto, no se puede tocar.")
     if action.name == "write":
         return _judge_write(action, element)
 

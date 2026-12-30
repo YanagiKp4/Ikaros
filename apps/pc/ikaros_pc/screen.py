@@ -17,6 +17,7 @@ KINDS = {
     50007: "item", 50011: "menu", 50013: "check", 50019: "tab", 50020: "text",
     50024: "item", 50030: "document", 50031: "button",
 }
+WITH_VALUE = {"field", "address", "choice"}
 BROWSERS = {"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe"}
 # Del sistema: el escritorio, la barra de tareas y sus paneles.
 SYSTEM_CLASSES = {
@@ -184,7 +185,7 @@ class Screen:
             total = found.Length
         except COMError:
             return []
-        elements, seen, texts = [], set(), 0
+        elements, texts = [], 0
         for index in range(total):
             try:
                 item = found.GetElement(index)
@@ -203,21 +204,21 @@ class Screen:
             ):
                 kind = "address"
             if kind == "text":
-                # Lo que ya dice un botón o un enlace no hace falta dos veces.
-                if not name or name in seen or texts >= MAX_TEXTS:
+                if not name or texts >= MAX_TEXTS:
                     continue
                 texts += 1
             elif not name and kind not in ("field", "document") and not password:
                 continue
-            seen.add(name)
             # Los campos de contraseña siempre cuentan: detienen al piloto.
             if len(elements) < MAX_ELEMENTS or password:
                 elements.append(Element(
                     len(elements) + 1, kind, name,
-                    value if isinstance(value, str) and kind != "document" else "",
+                    value if isinstance(value, str) and kind in WITH_VALUE else "",
                     focused, password, item,
                 ))
-        return elements
+        # El texto que ya nombra un botón o un enlace solo confundiría.
+        named = {element.name for element in elements if element.kind != "text"}
+        return [e for e in elements if e.kind != "text" or e.name not in named]
 
     # Comprobar que sigue siendo lo mismo
 

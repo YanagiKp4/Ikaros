@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .commands import OpenApp, parse
-from .rules import Action, Ask, Refuse, Window, for_model, judge, off_limits
+from .rules import Action, Ask, Refuse, Window, for_model, host, judge, off_limits
 from .wake import plain
 
 MAX_STEPS = 15
@@ -151,7 +151,10 @@ class Pilot:
                 {
                     "number": element.number, "kind": element.kind,
                     "name": for_model(element.name),
-                    "value": for_model(element.value), "focused": element.focused,
+                    # De una dirección basta el sitio: lo demás puede ser privado.
+                    "value": host(element.value) if element.kind == "address"
+                    else for_model(element.value),
+                    "focused": element.focused,
                 }
                 for element in window.elements if not element.password
             ],

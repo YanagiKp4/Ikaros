@@ -208,6 +208,12 @@ def test_bank_is_never_sent_to_the_model():
     assert "banco" in answer and views == []
 
 
+def test_only_the_site_of_an_address_leaves_the_pc():
+    bar = Element(1, "address", "Barra de direcciones", "https://a.com/x?token=secreto")
+    _, _, views = fly(FakeScreen(window(bar)), [DONE])
+    assert views[0]["elements"][0]["value"] == "a.com"
+
+
 def test_it_does_not_run_forever():
     page = window(Element(1, "link", "Inicio"))
     screen = FakeScreen(page)
