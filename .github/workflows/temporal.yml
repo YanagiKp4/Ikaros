@@ -1,0 +1,25 @@
+name: Revisar instaladores publicados
+on: pull_request
+permissions: {}
+jobs:
+  scan:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          $ErrorActionPreference = "Continue"
+          foreach ($v in "pc-7", "pc-9", "pc-12") {
+            Invoke-WebRequest "https://github.com/YanagiKp4/Ikaros/releases/download/$v/Instalar-Ikaros.exe" -OutFile "$v.exe"
+          }
+          foreach ($v in "pc-7", "pc-9", "pc-12") {
+            "=== $v"
+            try { ./apps/pc/pruebas/defender.ps1 "$v.exe" } catch { "RESULTADO $v $_" }
+            Start-Process "./$v.exe" "/VERYSILENT /SUPPRESSMSGBOXES" -Wait
+            try { ./apps/pc/pruebas/defender.ps1 "$env:LOCALAPPDATA\Programs\Ikaros\Ikaros.exe" } catch { "RESULTADO $v instalado $_" }
+          }
+          exit 0
