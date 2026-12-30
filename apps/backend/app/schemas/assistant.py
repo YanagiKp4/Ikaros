@@ -128,5 +128,17 @@ class SavedSearch(ToolArguments):
     words: str = Field(min_length=1)
 
 
+class CalendarDays(ToolArguments):
+    day: SpokenDay = None
+    days: int = Field(1, ge=1, le=92)
+
+
+class MailSearch(ToolArguments):
+    words: str = ""
+    sender: str = ""
+    unread: bool = False
+    days: int | None = Field(None, ge=1, le=3650)
+
+
 class RecentItems(ToolArguments):
     kind: Literal["all", "note", "task", "file"] = "all"
