@@ -3,6 +3,7 @@
 Lleva el Python oficial, firmado, y el código a la vista. Un .exe empaquetado con
 PyInstaller y sin firma hacía saltar a Microsoft Defender (Wacatac.B!ml).
 """
+import os
 import shutil
 import subprocess
 import sys
@@ -28,6 +29,8 @@ for name in ("python.exe", "pythonw.exe"):
         ["powershell", "-NoProfile", "-Command",
          f"$s = Get-AuthenticodeSignature '{PYTHON / name}'; "
          "\"$($s.Status) $($s.SignerCertificate.Subject)\""],
+        # Las rutas de PowerShell 7 impiden que PowerShell 5 cargue este comando.
+        env={k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"},
         capture_output=True, text=True, check=True,
     ).stdout
     if not signer.startswith("Valid ") or "Python Software Foundation" not in signer:

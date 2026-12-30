@@ -4,7 +4,7 @@ $ErrorActionPreference = "Stop"
 # Los servidores de GitHub traen excluidos sus discos.
 $settings = Get-MpPreference
 if ($settings.ExclusionPath) { Remove-MpPreference -ExclusionPath $settings.ExclusionPath }
-Set-MpPreference -MAPSReporting Advanced -SubmitSamplesConsent NeverSend
+Set-MpPreference -MAPSReporting Advanced -SubmitSamplesConsent NeverSend -CloudBlockLevel High -CloudExtendedTimeout 50 -DisableRealtimeMonitoring $false
 $tool = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
 & $tool -SignatureUpdate | Out-Host
 Get-MpComputerStatus | Format-List AntivirusEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated | Out-Host
