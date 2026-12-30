@@ -70,12 +70,14 @@ def photo(name):
     ImageGrab.grab().save(f"build/{name}.png")
 
 
+EDGE = Path(os.environ["ProgramFiles(x86)"], "Microsoft/Edge/Application/msedge.exe")
+
+
 def browse(path):
     """Abre el sitio de prueba en un Edge limpio y espera a que cargue."""
-    edge = Path(os.environ["ProgramFiles(x86)"], "Microsoft/Edge/Application/msedge.exe")
     notes.clear()
     subprocess.Popen([
-        str(edge), f"--user-data-dir={os.environ['TEMP']}\\edge-prueba", "--no-first-run",
+        str(EDGE), f"--user-data-dir={os.environ['TEMP']}\\edge-prueba", "--no-first-run",
         "--window-size=1000,700", "--window-position=0,0", f"http://localhost:{PORT}{path}",
     ])
     wait(lambda n: n == ["visit", path])
@@ -97,6 +99,18 @@ def fly(ikaros, plan, permits, during=lambda: None):
     work.join(120)
     print("Piloto:", results, flush=True)
     return results[0] if results else ""
+
+
+def look_at_youtube(ikaros):
+    subprocess.Popen([
+        str(EDGE), f"--user-data-dir={os.environ['TEMP']}\\edge-youtube", "--no-first-run",
+        "--lang=es", "--window-size=1000,700", "--window-position=0,0",
+        "https://www.youtube.com/",
+    ])
+    time.sleep(12)
+    fly(ikaros, [["scroll", None, "down"], ["write", "Buscar", "rock en español"],
+                 ["press", None, "enter"], ["scroll", None, "down"]], [])
+    photo("youtube")
 
 
 def visited(path):
@@ -193,6 +207,7 @@ def scenario(ikaros):
         ])
         photo("pantalla")
         pilot(ikaros)
+        look_at_youtube(ikaros)
         ikaros.window.hide()
         ikaros.show()
         ikaros.on_closing()
