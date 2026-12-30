@@ -32,6 +32,10 @@ class AssistantRequest(BaseModel):
     time_zone: TimeZoneName
 
 
+class VoiceResponse(BaseModel):
+    text: str
+
+
 class AssistantMessageResponse(BaseModel):
     id: str
     role: str

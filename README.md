@@ -34,6 +34,8 @@ El backend actual incluye:
   hasta 20 MB cada uno.
 - Lectura de audios, imagenes y documentos: una nota de voz se atiende como un pedido, y
   de una foto o un documento se crean las tareas y reminders que hagan falta.
+- Pedidos por voz desde la web: se habla tocando la esfera y la respuesta se escucha con
+  la voz del navegador. El audio no se guarda.
 - Un frontend React en `apps/frontend` con sesion, recuperacion de contrasena,
   Dashboard, asistente, tareas, notas, archivos, recordatorios y vinculacion de Telegram.
 - Una suite de tests para autenticacion, tareas, reminders, schemas, routers y worker.

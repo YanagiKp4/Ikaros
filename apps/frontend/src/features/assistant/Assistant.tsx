@@ -6,6 +6,7 @@ import type { AssistantMessage } from "../../api/models";
 import { errorText } from "../../api/useApiList";
 import DeleteButton from "../../components/DeleteButton";
 import { formatSize, MAX_FILE_BYTES } from "../../lib/files";
+import VoiceOrb from "./VoiceOrb";
 
 const examples = [
   "Recuérdame pagar la luz cada día 5 a las 9",
@@ -78,15 +79,23 @@ export default function Assistant() {
     }
   }, [messages?.length, sending]);
 
-  async function send(value: string) {
+  function keepUnsent(content: string) {
+    setText((draft) => draft || content);
+  }
+
+  // Devuelve la respuesta, para leerla en voz alta si el pedido fue hablado.
+  async function send(value: string): Promise<string | null> {
     const content = value.trim();
     if ((!content && !file) || sending || messages === null) {
-      return;
+      keepUnsent(content);
+      return null;
     }
 
+    let answer: string | null = null;
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     setSending(file ? `📎 ${file.name}\n${content}`.trim() : content);
-    setText("");
+    // Un pedido hablado no borra lo que se estaba escribiendo.
+    setText((draft) => (draft.trim() === content ? "" : draft));
     setFile(null);
     setError(null);
     try {
@@ -97,13 +106,16 @@ export default function Assistant() {
             time_zone: timeZone,
           });
       setMessages((current) => [...(current ?? []), ...(added ?? [])]);
+      answer =
+        added?.find((message) => message.role === "assistant")?.content ?? null;
     } catch (cause) {
       setError(file ? fileError(cause) : sendError(cause));
-      setText(content);
+      keepUnsent(content);
       // Volver a enviarlo lo guardaría dos veces.
       setFile(wasFileSaved(cause) ? null : file);
     }
     setSending(null);
+    return answer;
   }
 
   function sendFile(attached: File, content: string, timeZone: string) {
@@ -172,8 +184,8 @@ export default function Assistant() {
         <div>
           <h1 id="assistant-title">Asistente</h1>
           <p className="muted">
-            Pídele tareas, recordatorios o notas, pregúntale por algo que guardaste
-            o envíale un audio, una foto o un documento. También responde en
+            Háblale o escríbele. Pídele tareas, recordatorios o notas, pregúntale
+            por algo que guardaste o envíale un audio, una foto o un documento. También responde en
             Telegram.
           </p>
         </div>
@@ -249,6 +261,11 @@ export default function Assistant() {
           <p className="notice notice-error" role="alert">{error}</p>
         )}
         <form className="chat-form" onSubmit={handleSubmit}>
+          <VoiceOrb
+            disabled={messages === null || sending !== null}
+            onRequest={send}
+            describeError={sendError}
+          />
           {file && (
             <div className="chat-attachment">
               <span>📎 {file.name}</span>
