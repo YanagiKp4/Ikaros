@@ -29,10 +29,10 @@ ANSWER_SECONDS = 120
 # Sin respuesta, una pregunta del piloto cuenta como "no".
 PERMISSION_SECONDS = 120
 PILOT_OFFER = (
-    "Para eso necesito el modo piloto: muevo el mouse y escribo por ti.\n"
-    "Los textos de la ventana que use pasan por la inteligencia artificial de Ikaros. "
-    "Te pregunto antes de enviar, comprar o borrar, y no uso bancos ni contraseñas. "
-    "Para detenerme, mueve el mouse.\n¿Lo activo?"
+    "¿Activo el modo piloto? Muevo el mouse y escribo por ti.\n"
+    "La inteligencia artificial recibe los textos de la ventana que use.\n"
+    "Pregunto antes de enviar, comprar o borrar. No uso bancos ni contraseñas.\n"
+    "Para detenerme, mueve el mouse."
 )
 START_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 START_PAGE = Path(__file__).with_name("inicio.html")

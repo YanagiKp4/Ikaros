@@ -594,6 +594,11 @@ input[type="checkbox"]:checked::before {
   border: 0;
 }
 
+/* La pregunta y sus botones se tienen que ver enteros. */
+.pc.is-asking .voice-orb {
+  height: 7rem;
+}
+
 .pc .is-off .voice-orb,
 .pc .is-off .voice-orb:disabled {
   opacity: 0.5;

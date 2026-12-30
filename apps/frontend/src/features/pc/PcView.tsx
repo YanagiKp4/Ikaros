@@ -97,7 +97,7 @@ export default function PcView({ onSignOut }: { onSignOut: () => void }) {
   const silent = state === "off" || state === "deaf";
 
   return (
-    <main className="pc">
+    <main className={question ? "pc is-asking" : "pc"}>
       <header>
         <Brand />
         <button
@@ -144,7 +144,7 @@ export default function PcView({ onSignOut }: { onSignOut: () => void }) {
             </div>
           </div>
         )}
-        {step && (
+        {step && !question && (
           <button
             type="button"
             className="button-danger"

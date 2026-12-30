@@ -62,6 +62,7 @@ class Pilot:
         """Lo que hay que decir al terminar."""
         history: list[str] = []
         done: list[tuple] = []
+        self.tell("Mirando la pantalla")
         if job.opens:
             history.append(self._open(job.opens.name))
         for _ in range(MAX_STEPS):
