@@ -645,3 +645,41 @@ def test_the_webhook_confirms_even_if_processing_is_slow(
 
     assert response.status_code == 204
     assert telegram.sent[0]["text"] == "Hola."
+
+
+def speak(api, content=b"audio"):
+    return api.post(
+        f"{URL}/voice", content=content, headers={"Content-Type": "audio/webm"}
+    )
+
+
+def test_a_spoken_request_is_only_written_down(api, ai, user_a):
+    ai.answers.append(httpx.Response(200, json={"result": {"text": " Hola, Ikaros. "}}))
+
+    response = speak(api)
+
+    assert response.status_code == 200
+    assert response.json() == {"text": "Hola, Ikaros."}
+    assert ai.requests[0]["language"] == "es"
+    assert "Ikaros" in ai.requests[0]["initial_prompt"]
+    assert not user_a["client"].tables.get("assistant_messages")
+    assert not user_a["client"].tables.get("files")
+
+
+@pytest.mark.parametrize(("content", "status_code"), [
+    (b"", 422),
+    (b"0" * 2_000_001, 413),
+])
+def test_invalid_recordings_never_reach_the_model(api, ai, content, status_code):
+    assert speak(api, content).status_code == status_code
+    assert ai.requests == []
+
+
+def test_a_spoken_request_explains_when_the_quota_ends(api, ai):
+    ai.answers.append(httpx.Response(429, json={"errors": [{"code": 3036}]}))
+
+    assert speak(api).status_code == 429
+
+
+def test_a_spoken_request_requires_a_session(client):
+    assert speak(client).status_code == 401

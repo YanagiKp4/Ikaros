@@ -10,6 +10,7 @@ from apps.backend.app.schemas.assistant import (
     AssistantMessageResponse,
     AssistantRequest,
     TimeZoneName,
+    VoiceResponse,
 )
 from apps.backend.app.services.ai_service import (
     AiError,
@@ -29,6 +30,9 @@ from apps.backend.app.services.file_service import store_file
 
 
 router = APIRouter(prefix="/assistant/messages", tags=["Assistant"])
+
+# La web graba hasta un minuto. Cada minuto de audio gasta la cuota diaria.
+MAX_VOICE_BYTES = 2_000_000
 
 
 def _database_error(error: APIError) -> HTTPException:
@@ -51,9 +55,9 @@ def read_messages(current_user=Depends(get_current_user)):
         raise _database_error(error) from error
 
 
-def _reply(ask: Callable[[], list[dict]]) -> list[dict]:
+def _ask_ai[Answer](ask: Callable[[], Answer]) -> Answer:
     try:
-        rows = ask()
+        return ask()
     except AiNotConfigured as error:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -71,7 +75,10 @@ def _reply(ask: Callable[[], list[dict]]) -> list[dict]:
         ) from error
     except APIError as error:
         raise _database_error(error) from error
-    return [to_response(row) for row in rows]
+
+
+def _reply(ask: Callable[[], list[dict]]) -> list[dict]:
+    return [to_response(row) for row in _ask_ai(ask)]
 
 
 @router.post("", response_model=list[AssistantMessageResponse])
@@ -109,6 +116,25 @@ async def send_file(
         return await run_in_threadpool(_reply, lambda: answer_file(
             client, assistant, user_id, file, content, caption, time_zone
         ))
+
+
+@router.post("/voice", response_model=VoiceResponse)
+async def hear_voice(
+    request: Request,
+    current_user=Depends(get_current_user),
+    assistant: Assistant = Depends(get_assistant),
+):
+    """El texto de un pedido hablado. No guarda el audio ni atiende el pedido."""
+    async with received_file(request) as audio:
+        if audio.stat().st_size > MAX_VOICE_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail="La grabación es demasiado larga",
+            )
+        text = await run_in_threadpool(
+            _ask_ai, lambda: assistant.ai.transcribe(audio, "es")
+        )
+    return {"text": text}
 
 
 @router.post("/{message_id}/undo", response_model=AssistantMessageResponse)

@@ -11,6 +11,7 @@ import Notes from "./features/notes/Notes";
 import Reminders from "./features/reminders/Reminders";
 import ConnectionCheck from "./features/settings/ConnectionCheck";
 import TelegramSettings from "./features/settings/TelegramSettings";
+import VoiceSettings from "./features/settings/VoiceSettings";
 import Tasks from "./features/tasks/Tasks";
 import { confirmLeaving } from "./lib/unsaved";
 
@@ -126,6 +127,7 @@ function App() {
           <header className="page-header">
             <h1 id="settings-title">Configuración</h1>
           </header>
+          <VoiceSettings />
           <TelegramSettings />
           <ConnectionCheck />
         </section>

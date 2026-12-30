@@ -14,6 +14,12 @@ SPEECH_MODEL = "@cf/openai/whisper-large-v3-turbo"
 # Transcribir tarda cerca de un segundo por cada nueve de audio.
 SPEECH_TIMEOUT_SECONDS = 240
 DAILY_QUOTA_CODE = 3036
+# Con estas frases de muestra, Whisper escribe bien el nombre de Ikaros y no confunde
+# "pagar" con "parar".
+SPOKEN_REQUEST_HINT = (
+    "Ikaros, recuérdame pagar la luz. Avísame que apague el horno. "
+    "¿Qué tengo pendiente? Anota esto."
+)
 
 
 class AiError(Exception):
@@ -85,7 +91,10 @@ class WorkersAi:
             raise AiError("Respuesta ilegible de Workers AI") from error
 
     def transcribe(self, audio: Path, language: str | None = None) -> str:
-        """El texto de un audio, o del sonido de un video. Vacío si nadie habla."""
+        """El texto de un audio, o del sonido de un video. Vacío si nadie habla.
+
+        El idioma solo se indica cuando el audio es un pedido de la persona.
+        """
         payload = {
             "audio": base64.b64encode(audio.read_bytes()).decode(),
             # Sin esto, el modelo inventa frases en los silencios.
@@ -93,6 +102,7 @@ class WorkersAi:
         }
         if language:
             payload["language"] = language
+            payload["initial_prompt"] = SPOKEN_REQUEST_HINT
         try:
             answer = self._post(
                 f"run/{SPEECH_MODEL}", json=payload, timeout=SPEECH_TIMEOUT_SECONDS
