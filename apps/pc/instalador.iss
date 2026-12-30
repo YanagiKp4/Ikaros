@@ -22,7 +22,7 @@ UninstallDisplayIcon={app}\Ikaros.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-CloseApplications=yes
+CloseApplications=no
 
 [Languages]
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
@@ -61,6 +61,16 @@ begin
     RegQueryStringValue(HKLM, 'SOFTWARE\WOW6432Node\' + WebViewKey, 'pv', Version) or
     RegQueryStringValue(HKCU, 'Software\' + WebViewKey, 'pv', Version))
     or (Version = '') or (Version = '0.0.0.0');
+end;
+
+// La X solo esconde a Ikaros: para reemplazarlo hay que terminarlo.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/im Ikaros.exe /f', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Sleep(1000);
+  Result := '';
 end;
 
 procedure CurUninstallStepChanged(Step: TUninstallStep);

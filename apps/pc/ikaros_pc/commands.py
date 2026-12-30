@@ -38,6 +38,27 @@ _THE = r"(?:(?:el|la|los|las|un|una|mi|mis|al)\s+)*"
 _KIND = r"(archivo|documento|carpeta|pdf|excel|word|foto|imagen|video)s?"
 _NAMED = r"(?:\s+(?:que se llama|llamad[oa]|con nombre|de|del|sobre))*"
 
+# "Quiero que abras", "me puedes abrir por favor": se reducen a "abre".
+_POLITE = re.compile(
+    r"(?:(?:por favor|porfa|porfavor|ahora|entonces|a ver|bueno|ya|"
+    r"(?:yo )?(?:quiero|quisiera|necesito|deseo|me gustaria)(?: que)?(?: me)?|"
+    r"(?:me |te )?(?:puedes|podrias|podras|pido|ayudas|ayudame)(?: que| a)?(?: me)?|"
+    r"(?:vas|ve) a|me)\s+)+"
+)
+_ENDING = re.compile(r"(?:\s+(?:por favor|porfa|porfavor|ahora|ahorita|ya|gracias))+$")
+_VERBS = {
+    "abras": "abre", "abran": "abre", "abra": "abre", "abri": "abre",
+    "inicies": "inicia", "iniciar": "inicia", "ejecutes": "ejecuta",
+    "ejecutar": "ejecuta", "lances": "lanza", "lanzar": "lanza",
+    "busques": "busca", "buscar": "busca", "encuentres": "encuentra",
+    "encontrar": "encuentra", "subas": "sube", "subir": "sube", "aumentes": "aumenta",
+    "aumentar": "aumenta", "bajes": "baja", "bajar": "baja", "reduzcas": "reduce",
+    "reducir": "reduce", "pongas": "pon", "poner": "pon", "ponme": "pon",
+    "silencies": "silencia", "silenciar": "silencia", "quites": "quita",
+    "quitar": "quita", "actives": "activa", "activar": "activa",
+    "devuelvas": "devuelve", "devolver": "devuelve",
+}
+
 _LEVEL = re.compile(rf"\bvolumen\b.*?\b(?:a|al|en)\s+(?:el\s+)?{_NUMBER}\b")
 _FIND = re.compile(
     rf"(?:busca(?:me|r)?|encuentra|abre(?:me)?|abrir|donde esta)\s+{_THE}{_KIND}"
@@ -65,7 +86,15 @@ def _parse_volume(text: str) -> Volume | None:
     return None
 
 
+def _direct(text: str) -> str:
+    """El pedido sin rodeos, con el verbo como orden."""
+    text = _ENDING.sub("", _POLITE.sub("", text, count=1) if _POLITE.match(text) else text)
+    verb, _, rest = text.partition(" ")
+    return f"{_VERBS.get(verb, verb)} {rest}".strip()
+
+
 def _parse_one(text: str) -> Command | None:
+    text = _direct(text)
     if _MUTE.fullmatch(text):
         return Volume(muted=True)
     if _UNMUTE.fullmatch(text):
@@ -83,7 +112,6 @@ def parse(text: str) -> list[Command]:
     """Los pedidos para la PC. Vacío si es para el asistente."""
     clean = re.sub(r"[^\w\s]", " ", plain(text))
     clean = re.sub(r"\s+", " ", clean).strip()
-    clean = re.sub(r"^por favor | por favor$", "", clean)
     parts = clean.split(" y ")
     if len(parts) > 1:
         several = [_parse_one(part) for part in parts]
