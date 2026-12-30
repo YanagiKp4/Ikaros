@@ -5,21 +5,25 @@ jobs:
   scan:
     runs-on: windows-latest
     timeout-minutes: 15
-    permissions:
-      contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - run: |
           $ErrorActionPreference = "Continue"
-          foreach ($v in "pc-7", "pc-9", "pc-12") {
-            Invoke-WebRequest "https://github.com/YanagiKp4/Ikaros/releases/download/$v/Instalar-Ikaros.exe" -OutFile "$v.exe"
-          }
+          $p = Get-MpPreference
+          Remove-MpPreference -ExclusionPath $p.ExclusionPath
+          Set-MpPreference -MAPSReporting Advanced -SubmitSamplesConsent NeverSend -CloudBlockLevel High -CloudExtendedTimeout 50 -DisableBlockAtFirstSeen $false -DisableRealtimeMonitoring $false -DisableIOAVProtection $false
+          & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -SignatureUpdate | Select-Object -Last 1
+          & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -ValidateMapsConnection
+          Get-MpComputerStatus | Format-List RealTimeProtectionEnabled, IoavProtectionEnabled, OnAccessProtectionEnabled
+          New-Item -ItemType Directory C:\d | Out-Null
           foreach ($v in "pc-7", "pc-9", "pc-12") {
             "=== $v"
-            try { ./apps/pc/pruebas/defender.ps1 "$v.exe" } catch { "RESULTADO $v $_" }
-            Start-Process "./$v.exe" "/VERYSILENT /SUPPRESSMSGBOXES" -Wait
-            try { ./apps/pc/pruebas/defender.ps1 "$env:LOCALAPPDATA\Programs\Ikaros\Ikaros.exe" } catch { "RESULTADO $v instalado $_" }
+            $f = "C:\d\$v.exe"
+            Invoke-WebRequest "https://github.com/YanagiKp4/Ikaros/releases/download/$v/Instalar-Ikaros.exe" -OutFile $f
+            Set-Content $f -Stream Zone.Identifier "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=https://github.com/YanagiKp4/Ikaros/releases/download/$v/Instalar-Ikaros.exe"
+            try { Start-Process $f "/VERYSILENT /SUPPRESSMSGBOXES" -Wait; "se ejecuto" } catch { "$_" }
+            Start-Sleep 20
+            "existe: $(Test-Path $f)  instalado: $(Test-Path "$env:LOCALAPPDATA\Programs\Ikaros\Ikaros.exe")"
           }
+          Get-MpThreatDetection | Format-List ThreatID, Resources, InitialDetectionTime
+          Get-MpThreat | Format-List ThreatName, ThreatID
           exit 0
