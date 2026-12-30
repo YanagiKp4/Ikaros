@@ -1,4 +1,5 @@
 """La ventana, el icono junto al reloj y el hilo que escucha."""
+import ctypes
 import json
 import logging
 import queue
@@ -6,6 +7,7 @@ import sys
 import threading
 import webbrowser
 from collections.abc import Callable
+from ctypes import wintypes
 from datetime import date
 from pathlib import Path
 
@@ -244,7 +246,7 @@ class Ikaros:
             return "No pude terminarlo. Quedó hasta donde se ve en la pantalla."
         finally:
             self._pilot = None
-            self.window.on_top = False
+            self._keep_on_top(False)
             self.tell_page("ikarosPilot", None)
 
     def _next_step(self, view: dict) -> Action | str:
@@ -296,9 +298,17 @@ class Ikaros:
 
     def _stand_aside(self):
         """Pequeña y siempre a la vista, para poder detenerlo."""
-        self.window.on_top = True
+        self._keep_on_top(True)
         self._corner = "right"
         self._go_to_corner()
+
+    def _keep_on_top(self, on_top: bool):
+        # window.on_top de pywebview, desde otro hilo, congela el programa entero.
+        ctypes.windll.user32.SetWindowPos(
+            wintypes.HWND(self.window.native.Handle.ToInt64()),
+            wintypes.HWND(-1 if on_top else -2), 0, 0, 0, 0,
+            0x13,  # Sin moverla, cambiar su tamaño ni activarla.
+        )
 
     def _go_to_corner(self):
         area = webview.screens[0]

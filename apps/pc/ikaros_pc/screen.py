@@ -113,9 +113,9 @@ class Screen:
         program = self._program(handle)
         elements: list[Element] = []
         # Los navegadores tardan un momento en describir la página la primera vez.
-        for _ in range(6):
+        for _ in range(8):
             elements = self._elements(handle, program)
-            if len(elements) > 12 or (elements and program not in BROWSERS):
+            if program not in BROWSERS or any(e.kind == "document" for e in elements):
                 break
             time.sleep(0.5)
         return Window(title, program, elements, handle)

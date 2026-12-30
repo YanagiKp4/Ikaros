@@ -1,5 +1,6 @@
 """En Windows: ventana, modelos y pedidos reales. Solo el micrófono es de mentira."""
 import ctypes
+import faulthandler
 import json
 import os
 import subprocess
@@ -18,6 +19,8 @@ from ikaros_pc.pilot import Job  # noqa: E402
 from ikaros_pc.rules import Action  # noqa: E402
 from pruebas.pagina import serve  # noqa: E402
 
+# Si se congela, dice dónde y termina.
+faulthandler.dump_traceback_later(420, exit=True)
 PORT = 8123
 notes = serve(PORT)
 failures = []
