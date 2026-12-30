@@ -9,6 +9,8 @@ from apps.backend.app.routers.files import received_file
 from apps.backend.app.schemas.assistant import (
     AssistantMessageResponse,
     AssistantRequest,
+    PilotRequest,
+    PilotStep,
     TimeZoneName,
     VoiceResponse,
 )
@@ -25,11 +27,13 @@ from apps.backend.app.services.assistant_service import (
     to_response,
     undo_message,
 )
+from apps.backend.app.services.pilot_service import next_step
 from apps.backend.app.services.attachment_service import answer_file
 from apps.backend.app.services.file_service import store_file
 
 
 router = APIRouter(prefix="/assistant/messages", tags=["Assistant"])
+pilot_router = APIRouter(prefix="/assistant/pilot", tags=["Assistant"])
 
 # La web graba hasta un minuto. Cada minuto de audio gasta la cuota diaria.
 MAX_VOICE_BYTES = 2_000_000
@@ -154,3 +158,13 @@ def remove_messages(current_user=Depends(get_current_user)):
     except APIError as error:
         raise _database_error(error) from error
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@pilot_router.post("", response_model=PilotStep)
+def pilot(
+    view: PilotRequest,
+    _current_user=Depends(get_current_user),
+    assistant: Assistant = Depends(get_assistant),
+):
+    """El siguiente paso en la pantalla. El programa decide si lo permite."""
+    return _ask_ai(lambda: next_step(assistant.ai, view))

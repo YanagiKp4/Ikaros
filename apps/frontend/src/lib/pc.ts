@@ -2,10 +2,18 @@
 type PcProgram = {
   web_ready: () => Promise<void>;
   answered: (text: string) => Promise<void>;
+  stepped: (step: PilotStep | string) => Promise<void>;
+  permit: (allowed: boolean) => Promise<void>;
+  stop_pilot: () => Promise<void>;
   touch: () => Promise<void>;
   switch_microphone: () => Promise<void>;
   open_browser: () => Promise<void>;
 };
+
+/** Lo que el piloto ve en la ventana activa. Lo valida la API. */
+type PilotView = Record<string, unknown>;
+
+export type PilotStep = { action: string; number: number | null; text: string };
 
 declare global {
   interface Window {
@@ -15,6 +23,9 @@ declare global {
     ) => void;
     ikarosLevel?: (level: number) => void;
     ikarosExchange?: (question: string, answer: string) => void;
+    ikarosPilot?: (step: string | null) => void;
+    ikarosPermission?: (question: string | null) => void;
+    ikarosStep?: (view: PilotView) => void;
     ikarosRequest?: (question: string) => void;
   }
 }

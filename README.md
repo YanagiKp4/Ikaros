@@ -314,6 +314,10 @@ WhatsApp y las tiendas de apps quedan fuera porque cobran.
   se descarta sin guardarlo ni enviarlo.
 - Abre programas del menu Inicio, cambia el volumen y busca archivos por nombre sin usar
   el asistente. Lo demas se envia como texto a `POST /assistant/messages`.
+- Modo piloto, apagado hasta que la persona lo acepta: mueve el mouse y escribe en la
+  ventana activa. Lee los nombres de botones y campos con la accesibilidad de Windows, sin
+  capturas, y `POST /assistant/pilot` propone un paso. `rules.py` decide si se hace, se
+  pregunta con un boton o se rechaza; el modelo no puede saltarselo.
 - Muestra la web de Ikaros en una ventana (`/?pc`) y usa su sesion. No abre ningun puerto.
 - El instalador lo crea `.github/workflows/pc.yml` y lo publica en Releases al fusionar en
   `main`. No esta firmado: Windows avisa al abrirlo.

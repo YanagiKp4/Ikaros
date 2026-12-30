@@ -1,4 +1,7 @@
 """En Windows: ventana, modelos y pedidos reales. Solo el micrófono es de mentira."""
+import ctypes
+import json
+import os
 import subprocess
 import sys
 import threading
@@ -11,6 +14,8 @@ sys.path.insert(0, str(Path(__file__).parents[1]))
 
 from ikaros_pc import app, config, models, voice  # noqa: E402
 from ikaros_pc.ears import BLOCK, RATE  # noqa: E402
+from ikaros_pc.pilot import Job  # noqa: E402
+from ikaros_pc.rules import Action  # noqa: E402
 from pruebas.pagina import serve  # noqa: E402
 
 PORT = 8123
@@ -57,6 +62,89 @@ def fake_microphone(ears, running, on_open):
         time.sleep(0.2)
 
 
+def photo(name):
+    from PIL import ImageGrab
+    ImageGrab.grab().save(f"build/{name}.png")
+
+
+def browse(path):
+    """Abre el sitio de prueba en un Edge limpio y espera a que cargue."""
+    edge = Path(os.environ["ProgramFiles(x86)"], "Microsoft/Edge/Application/msedge.exe")
+    notes.clear()
+    subprocess.Popen([
+        str(edge), f"--user-data-dir={os.environ['TEMP']}\\edge-prueba", "--no-first-run",
+        "--window-size=1000,700", "--window-position=0,0", f"http://localhost:{PORT}{path}",
+    ])
+    wait(lambda n: n == ["visit", path])
+    time.sleep(4)
+
+
+def fly(ikaros, plan, permits, during=lambda: None):
+    """Un trabajo entero del piloto, con los pasos ya decididos."""
+    notes.clear()
+    ikaros.window.evaluate_js(
+        f"plan = {json.dumps(plan)}; permits = {json.dumps(permits)}; true"
+    )
+    results = []
+    work = threading.Thread(
+        target=lambda: results.append(ikaros.fly("modo piloto prueba", Job("prueba")))
+    )
+    work.start()
+    during()
+    work.join(120)
+    print("Piloto:", results, flush=True)
+    return results[0] if results else ""
+
+
+def visited(path):
+    return any(n[0] == "visit" and n[1].startswith(path) for n in notes)
+
+
+def pilot(ikaros):
+    browse("/sitio")
+    check("sin permiso no se activa", "no lo activé" in fly(ikaros, [], [False]))
+    check("sigue apagado", not ikaros.settings.pilot)
+
+    answer = fly(ikaros, [
+        ["write", "Buscar canciones", "rock en español"], ["press", None, "enter"],
+        ["click", "Primera cancion"], ["click", "Enviar"],
+    ], [True, False])
+    photo("piloto")
+    check("escribe y busca", visited("/resultados?q=rock+en+espa%C3%B1ol"))
+    check("toca un resultado", visited("/sonando"))
+    check("pregunta antes de enviar", any(
+        n[0] == "permission" and "Enviar" in str(n[1]) for n in notes
+    ))
+    check("si digo que no, no envía", not visited("/enviado") and answer == "Me detuve.")
+    check("no manda números de tarjeta", not any(
+        n[0] == "step" and "4111" in str(n[1]) for n in notes
+    ))
+
+    answer = fly(ikaros, [["click", "Enviar"]], [True])
+    check("si digo que sí, envía", visited("/enviado") and answer == "Listo.")
+
+    def move_mouse():
+        wait(lambda n: n[0] == "step", 20)
+        time.sleep(3)
+        ctypes.windll.user32.SetCursorPos(500, 500)
+        ikaros._steps.put(Action("scroll", text="down"))
+
+    answer = fly(ikaros, [["wait"]], [], move_mouse)
+    check("mover el mouse lo detiene", answer == "Me detuve.")
+
+    def press_stop():
+        wait(lambda n: n[0] == "step", 20)
+        ikaros.window.evaluate_js("pywebview.api.stop_pilot(); true")
+
+    answer = fly(ikaros, [["wait"]], [], press_stop)
+    check("el botón Detener lo detiene", answer == "Me detuve.")
+
+    browse("/clave")
+    answer = fly(ikaros, [], [])
+    check("no toca páginas con contraseña", "contraseña" in answer)
+    check("ni las lee la IA", not any(n[0] == "step" for n in notes))
+
+
 def scenario(ikaros):
     try:
         page = ikaros.window.evaluate_js
@@ -96,11 +184,12 @@ def scenario(ikaros):
         check("no se registró lo oído", "banco" not in
               (config.FOLDER / "errores.log").read_text(encoding="utf-8", errors="replace"))
         check("no expone más de lo previsto", next(n for n in notes if n[0] == "api")[1] == [
-            "answered", "download", "open_browser", "ready", "save_address",
-            "skip_training", "switch_microphone", "touch", "web_ready",
+            "answered", "download", "open_browser", "permit", "ready", "save_address",
+            "skip_training", "stepped", "stop_pilot", "switch_microphone", "touch",
+            "web_ready",
         ])
-        from PIL import ImageGrab
-        ImageGrab.grab().save("build/pantalla.png")
+        photo("pantalla")
+        pilot(ikaros)
         ikaros.window.hide()
         ikaros.show()
         ikaros.on_closing()

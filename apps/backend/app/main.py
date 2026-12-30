@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from apps.backend.app.core.config import ALLOWED_ORIGINS
 from apps.backend.app.routers.assistant import router as assistant_router
+from apps.backend.app.routers.assistant import pilot_router
 from apps.backend.app.routers.google import router as google_router
 from apps.backend.app.routers.health import router as health_router
 from apps.backend.app.routers.profiles import router as profiles_router
@@ -36,6 +37,7 @@ app.include_router(notes_router)
 app.include_router(files_router)
 app.include_router(reminders_router)
 app.include_router(assistant_router)
+app.include_router(pilot_router)
 app.include_router(telegram_router)
 app.include_router(google_router)
 app.include_router(worker_router)

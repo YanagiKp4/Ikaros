@@ -599,6 +599,11 @@ input[type="checkbox"]:checked::before {
   opacity: 0.5;
 }
 
+.pc-exchange .actions {
+  justify-content: center;
+  margin-block: 0.75rem;
+}
+
 .pc-exchange {
   overflow-y: auto;
   text-align: center;

@@ -19,6 +19,11 @@ class Settings:
     learned: list[str] = field(default_factory=list)
     trained: bool = False
     microphone: bool = True
+    # Mover el mouse y escribir por la persona. Apagado hasta que lo acepte.
+    pilot: bool = False
+    # Pasos del piloto gastados en ese día.
+    pilot_day: str = ""
+    pilot_steps: int = 0
 
 
 def load() -> Settings:

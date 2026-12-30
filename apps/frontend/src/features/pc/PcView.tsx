@@ -4,7 +4,7 @@ import { apiPost } from "../../api/client";
 import type { AssistantMessage } from "../../api/models";
 import Brand from "../../components/Brand";
 import Reactor from "../../components/Reactor";
-import { pcProgram } from "../../lib/pc";
+import { pcProgram, type PilotStep } from "../../lib/pc";
 import type { ReactorState } from "../../lib/reactor";
 import { sendError } from "../assistant/Assistant";
 
@@ -34,10 +34,25 @@ async function ask(text: string): Promise<string> {
   }
 }
 
+// Un texto es la razón de que no haya paso siguiente.
+async function nextStep(view: unknown): Promise<PilotStep | string> {
+  try {
+    return (
+      (await apiPost<PilotStep>("/assistant/pilot", view)) ??
+      "No tuve respuesta. Prueba otra vez."
+    );
+  } catch (cause) {
+    return sendError(cause);
+  }
+}
+
 /** La ventana del programa de Windows. El programa oye y habla; esta página pregunta. */
 export default function PcView({ onSignOut }: { onSignOut: () => void }) {
   const [state, setState] = useState<PcState>("idle");
   const [exchange, setExchange] = useState<Exchange | null>(null);
+  // Lo que está haciendo el piloto, y lo que pregunta antes de seguir.
+  const [step, setStep] = useState<string | null>(null);
+  const [question, setQuestion] = useState<string | null>(null);
   const levelRef = useRef(0);
 
   useEffect(() => {
@@ -46,6 +61,11 @@ export default function PcView({ onSignOut }: { onSignOut: () => void }) {
       levelRef.current = level;
     };
     window.ikarosExchange = (question, answer) => setExchange({ question, answer });
+    window.ikarosPilot = setStep;
+    window.ikarosPermission = setQuestion;
+    window.ikarosStep = (view) => {
+      void nextStep(view).then((next) => pcProgram()?.stepped(next));
+    };
     window.ikarosRequest = (question) => {
       setExchange({ question, answer: null });
       void ask(question).then((answer) => {
@@ -62,9 +82,17 @@ export default function PcView({ onSignOut }: { onSignOut: () => void }) {
       delete window.ikarosState;
       delete window.ikarosLevel;
       delete window.ikarosExchange;
+      delete window.ikarosPilot;
+      delete window.ikarosPermission;
+      delete window.ikarosStep;
       delete window.ikarosRequest;
     };
   }, []);
+
+  function permit(allowed: boolean) {
+    setQuestion(null);
+    void pcProgram()?.permit(allowed);
+  }
 
   const silent = state === "off" || state === "deaf";
 
@@ -99,6 +127,31 @@ export default function PcView({ onSignOut }: { onSignOut: () => void }) {
             <p className="muted">{exchange.question}</p>
             {exchange.answer && <p className="chat-text">{exchange.answer}</p>}
           </>
+        )}
+        {step && !question && <p>{step}</p>}
+        {question && (
+          <div role="alertdialog" aria-labelledby="pc-question">
+            <p id="pc-question" className="chat-text">{question}</p>
+            <div className="actions">
+              <button type="button" onClick={() => permit(false)}>No</button>
+              <button
+                type="button"
+                className="button-primary"
+                onClick={() => permit(true)}
+              >
+                Sí
+              </button>
+            </div>
+          </div>
+        )}
+        {step && (
+          <button
+            type="button"
+            className="button-danger"
+            onClick={() => void pcProgram()?.stop_pilot()}
+          >
+            Detener
+          </button>
         )}
       </div>
       <footer>
