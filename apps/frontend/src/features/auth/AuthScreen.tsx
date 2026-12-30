@@ -6,7 +6,7 @@ import {
 } from "@supabase/supabase-js";
 
 import Brand from "../../components/Brand";
-import DayArc from "../../components/DayArc";
+import DayReactor from "../../components/DayReactor";
 import {
   getSupabaseClient,
   openedWithExpiredLink,
@@ -222,7 +222,7 @@ export default function AuthScreen() {
     <main className="auth-screen">
       <section className="auth-intro">
         <Brand />
-        <DayArc />
+        <DayReactor />
         <p className="auth-tagline">Tus recordatorios, a la hora justa.</p>
       </section>
       <section className="auth-panel" aria-labelledby="auth-title">

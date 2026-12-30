@@ -323,16 +323,39 @@ class PageApi:
         webbrowser.open(self._ikaros.settings.address)
 
 
+WING = (
+    ((75, 39), (116, 10), (105, 33), (78.5, 46.5)),
+    ((79.5, 51), (109, 39), (99, 54), (78, 58.5)),
+    ((76, 63), (98, 59.5), (88, 71), (70.5, 69)),
+)
+
+
 def draw_icon(listening: bool):
+    """El logo de la web (favicon.svg), dibujado en grande para que no se vea dentado."""
     from PIL import Image, ImageDraw
 
-    image = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    scale = 8
+    image = Image.new("RGBA", (128 * scale, 128 * scale), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
-    draw.ellipse((4, 4, 60, 60), fill="#1a111f", outline="#e9c48a", width=4)
-    draw.ellipse((22, 22, 42, 42), fill="#e9c48a" if listening else "#7d6986")
+
+    def disc(radius, color):
+        left, top = (64 - radius) * scale, (71 - radius) * scale
+        draw.ellipse((left, top, left + 2 * radius * scale, top + 2 * radius * scale), color)
+
+    draw.rounded_rectangle((0, 0, *image.size), 28 * scale, fill="#071827")
+    light = "#6bd6ff" if listening else "#4b7d99"
+    for feather in WING:
+        for side in (1, -1):
+            draw.polygon(
+                [((64 + side * (x - 60)) * scale, (y + 21) * scale) for x, y in feather],
+                fill=light,
+            )
+    disc(16, light)
+    disc(12, "#071827")
+    disc(5.5, "#e6f7ff" if listening else light)
     if not listening:
-        draw.line((14, 50, 50, 14), fill="#f29a88", width=6)
-    return image
+        draw.line([(24 * scale, 104 * scale), (104 * scale, 24 * scale)], "#ff9d86", 10 * scale)
+    return image.resize((256, 256), Image.Resampling.LANCZOS)
 
 
 def starts_with_windows() -> bool:
@@ -411,7 +434,7 @@ def main():
     ikaros = Ikaros(settings)
     ikaros.window = webview.create_window(
         "Ikaros", START_PAGE.as_uri(), js_api=PageApi(ikaros), width=420, height=640,
-        min_size=(360, 480), background_color="#1a111f",
+        min_size=(360, 480), background_color="#030c16",
         hidden="--oculto" in sys.argv and settings.trained,
     )
     ikaros.window.events.closing += ikaros.on_closing

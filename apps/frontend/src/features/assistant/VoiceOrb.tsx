@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 
 import { apiUpload } from "../../api/client";
+import Reactor from "../../components/Reactor";
 import { canRecord, record, type Recording } from "../../lib/recorder";
+import type { ReactorState } from "../../lib/reactor";
 import { speak, stopSpeaking, unlockSpeech } from "../../lib/speech";
-import Orb, { type OrbState } from "./Orb";
 
 type VoiceOrbProps = {
   disabled: boolean;
   onRequest: (text: string) => Promise<string | null>;
   describeError: (cause: unknown) => string;
 };
+
+type OrbState = Exclude<ReactorState, "home" | "off">;
 
 const LABELS: Record<OrbState, string> = {
   idle: "Toca para hablar",
@@ -73,7 +76,7 @@ export default function VoiceOrb({
       return null;
     }
     if (!audio) {
-      return "No te escuché. Toca la esfera y prueba otra vez.";
+      return "No te escuché. Toca las alas y prueba otra vez.";
     }
 
     setState("thinking");
@@ -134,7 +137,7 @@ export default function VoiceOrb({
         disabled={state === "thinking" || (state === "idle" && disabled)}
         onClick={() => void handleClick()}
       >
-        <Orb state={state} level={() => recordingRef.current?.level() ?? 0} />
+        <Reactor state={state} level={() => recordingRef.current?.level() ?? 0} />
       </button>
       <small role="status">{problem ?? LABELS[state]}</small>
     </div>
