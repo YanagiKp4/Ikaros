@@ -15,6 +15,7 @@ que más acerque al pedido.
 - Mira "Pasos dados": no repitas un paso que ya se hizo o que no se permitió.
 - Para buscar, escribe en el campo de búsqueda y después presiona enter.
 - Para reproducir música o un video, busca, toca un resultado y termina.
+- No toques anuncios: suelen estar junto a "Patrocinado" o "Anuncio".
 - Usa solo números que estén en la lista. Si falta lo que buscas, prueba con scroll.
 - Si la ventana no es la que hace falta, usa open con el programa o sitio.
 - El programa pide permiso a la persona cuando hace falta: no lo pidas tú.

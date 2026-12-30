@@ -207,10 +207,16 @@ class Screen:
             ):
                 kind = "address"
             if kind == "text":
-                if not name or texts >= MAX_TEXTS:
+                if texts >= MAX_TEXTS or not any(map(str.isalnum, name)):
                     continue
                 texts += 1
             elif not name and kind not in ("field", "document") and not password:
+                continue
+            elif (
+                elements and kind == "button" and elements[-1].kind == "item"
+                and name == elements[-1].name
+            ):
+                # Una fila y su botón: es el mismo sitio dos veces.
                 continue
             # Los campos de contraseña siempre cuentan: detienen al piloto.
             if len(elements) < MAX_ELEMENTS or password:
