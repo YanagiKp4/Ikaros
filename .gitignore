@@ -53,3 +53,7 @@ Thumbs.db
 
 # Auditoria local de Supabase
 docs/supabase-audit/
+
+# Programa de Windows
+apps/pc/build/
+*.spec

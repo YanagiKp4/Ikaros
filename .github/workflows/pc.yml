@@ -1,0 +1,95 @@
+name: Programa de Windows
+
+on:
+  pull_request:
+    paths: [apps/pc/**, tests/test_pc.py, .github/workflows/pc.yml]
+  push:
+    branches: [main]
+    paths: [apps/pc/**, .github/workflows/pc.yml]
+
+permissions: {}
+
+concurrency: pc-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: apps/pc
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          require-checksums: true
+
+      - run: uv sync --locked
+      - run: uv run --with pytest pytest --noconftest ../../tests/test_pc.py
+      - run: uv run python construir.py
+
+      - name: Conversar con el programa
+        run: uv run python pruebas/conversacion.py
+
+      - name: Traer el componente web de Microsoft
+        run: |
+          $file = "build\MicrosoftEdgeWebview2Setup.exe"
+          Invoke-WebRequest "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile $file
+          $signature = Get-AuthenticodeSignature $file
+          if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") { throw "Firma inesperada" }
+
+      - name: Crear el instalador
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $compiler)) { choco install innosetup --no-progress -y }
+          $version = uv version --short
+          & $compiler "/DVersion=$version" instalador.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Instalar, abrir y desinstalar
+        run: |
+          Start-Process dist\Instalar-Ikaros.exe "/VERYSILENT /SUPPRESSMSGBOXES" -Wait
+          uv run python pruebas/instalado.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Start-Process "$env:LOCALAPPDATA\Programs\Ikaros\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES" -Wait
+          Start-Sleep 5
+          if (Test-Path "$env:LOCALAPPDATA\Ikaros") { throw "Quedaron datos" }
+          if (Test-Path "$env:LOCALAPPDATA\Programs\Ikaros\Ikaros.exe") { throw "Quedo el programa" }
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ !cancelled() }}
+        with:
+          name: pantallas
+          path: apps/pc/build/*.png
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: instalador
+          path: apps/pc/dist/Instalar-Ikaros.exe
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: gh run download "$GITHUB_RUN_ID" --name instalador
+      - run: |
+          gh release create "pc-$GITHUB_RUN_NUMBER" Instalar-Ikaros.exe \
+            --target "$GITHUB_SHA" --latest --title "Ikaros para Windows" \
+            --notes "Programa de Windows que atiende al decir \"Ikaros\"."

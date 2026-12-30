@@ -8,13 +8,16 @@ import ResetPassword from "./features/auth/ResetPassword";
 import Dashboard from "./features/dashboard/Dashboard";
 import Files from "./features/files/Files";
 import Notes from "./features/notes/Notes";
+import PcView from "./features/pc/PcView";
 import Reminders from "./features/reminders/Reminders";
 import ConnectionCheck from "./features/settings/ConnectionCheck";
 import GoogleSettings from "./features/settings/GoogleSettings";
+import PcSettings from "./features/settings/PcSettings";
 import TelegramSettings from "./features/settings/TelegramSettings";
 import VoiceSettings from "./features/settings/VoiceSettings";
 import Tasks from "./features/tasks/Tasks";
 import { returnedFromGoogle } from "./lib/google";
+import { insidePcProgram } from "./lib/pc";
 import { confirmLeaving } from "./lib/unsaved";
 
 type AppView =
@@ -132,6 +135,7 @@ function App() {
             <h1 id="settings-title">Configuración</h1>
           </header>
           <VoiceSettings />
+          <PcSettings />
           <TelegramSettings />
           <GoogleSettings />
           <ConnectionCheck />
@@ -168,6 +172,10 @@ function App() {
 
   if (recovering) {
     return <ResetPassword />;
+  }
+
+  if (insidePcProgram) {
+    return <PcView onSignOut={() => void handleSignOut()} />;
   }
 
   return (

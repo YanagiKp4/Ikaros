@@ -595,6 +595,39 @@ input[type="checkbox"]:checked::before {
   height: 100%;
 }
 
+.pc {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  gap: 1rem;
+  height: 100dvh;
+  padding: 1rem 1.25rem;
+}
+
+.pc header,
+.pc footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pc .voice-orb {
+  width: min(17rem, 42dvh);
+  height: min(17rem, 42dvh);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+}
+
+.pc .is-off .voice-orb {
+  opacity: 0.35;
+}
+
+.pc-exchange {
+  overflow-y: auto;
+  text-align: center;
+}
+
 .chat-attachment {
   display: flex;
   grid-column: 1 / -1;
