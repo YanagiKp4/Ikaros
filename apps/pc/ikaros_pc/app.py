@@ -395,6 +395,8 @@ def main():
     )
     if already_open():
         return
+    # Antes que la ventana, que puede traer el onnxruntime.dll de Windows.
+    models.engine()
     settings = config.load()
     ikaros = Ikaros(settings)
     ikaros.window = webview.create_window(

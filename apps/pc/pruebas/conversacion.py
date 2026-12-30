@@ -1,4 +1,5 @@
 """En Windows: ventana, modelos y pedidos reales. Solo el micrófono es de mentira."""
+import ctypes
 import subprocess
 import sys
 import threading
@@ -16,6 +17,21 @@ from pruebas.pagina import serve  # noqa: E402
 PORT = 8123
 notes = serve(PORT)
 failures = []
+
+
+def loaded(when):
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.GetModuleHandleW.restype = ctypes.c_void_p
+    path = ctypes.create_unicode_buffer(500)
+    handle = kernel.GetModuleHandleW("onnxruntime.dll")
+    if handle:
+        kernel.GetModuleFileNameW(ctypes.c_void_p(handle), path, 500)
+    print("onnxruntime", when, path.value or "sin cargar", flush=True)
+
+
+loaded("al empezar")
+models.engine()
+loaded("al cargar el motor")
 models.download(config.MODELS, lambda _: None)
 config.save(config.Settings(address=f"http://localhost:{PORT}", trained=True))
 created = []
@@ -101,6 +117,7 @@ def scenario(ikaros):
 
 
 def start_icon(ikaros):
+    loaded("con la ventana abierta")
     real_icon(ikaros)
     threading.Thread(target=scenario, args=(ikaros,), daemon=True).start()
 

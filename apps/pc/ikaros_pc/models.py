@@ -80,7 +80,7 @@ def download(folder: Path, report: Callable[[float], None]):
     report(1.0)
 
 
-def _engine():
+def engine():
     """Windows trae un onnxruntime.dll antiguo que se cargaría en vez del correcto."""
     if sys.platform == "win32":
         spec = importlib.util.find_spec("sherpa_onnx")
@@ -93,7 +93,7 @@ def _engine():
 
 
 def load_hearing(folder: Path) -> Callable:
-    sherpa_onnx = _engine()
+    sherpa_onnx = engine()
 
     model = folder / HEARING.name
     recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
@@ -115,7 +115,7 @@ def load_hearing(folder: Path) -> Callable:
 
 
 def load_voice_detector(folder: Path):
-    sherpa_onnx = _engine()
+    sherpa_onnx = engine()
 
     config = sherpa_onnx.VadModelConfig()
     config.silero_vad.model = str(folder / VOICE_DETECTOR.name)
@@ -127,7 +127,7 @@ def load_voice_detector(folder: Path):
 
 
 def load_speech(folder: Path):
-    sherpa_onnx = _engine()
+    sherpa_onnx = engine()
 
     model = folder / SPEECH.name
     return sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(
