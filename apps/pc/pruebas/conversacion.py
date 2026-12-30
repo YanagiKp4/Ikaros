@@ -108,8 +108,8 @@ def look_at_youtube(ikaros):
         "https://www.youtube.com/",
     ])
     time.sleep(12)
-    fly(ikaros, [["scroll", None, "down"], ["write", "Buscar", "rock en español"],
-                 ["press", None, "enter"], ["scroll", None, "down"]], [])
+    fly(ikaros, [["write", "Buscar", "rock en español"], ["press", None, "enter"],
+                 ["scroll", None, "down"]], [])
     photo("youtube")
 
 

@@ -24,8 +24,8 @@ SYSTEM_CLASSES = {
     "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd",
     "Windows.UI.Core.CoreWindow",
 }
-RECTANGLE, TYPE, NAME, FOCUS, PASSWORD, OFFSCREEN, VALUE = (
-    30001, 30003, 30005, 30008, 30019, 30022, 30045
+RECTANGLE, TYPE, NAME, FOCUS, PASSWORD, OFFSCREEN, VALUE, READ_ONLY = (
+    30001, 30003, 30005, 30008, 30019, 30022, 30045, 30046
 )
 DESCENDANTS = 4
 MAX_ELEMENTS = 110
@@ -94,7 +94,7 @@ class Screen:
             library.CUIAutomation, interface=library.IUIAutomation
         )
         self._cache = self._uia.CreateCacheRequest()
-        for property_id in (RECTANGLE, TYPE, NAME, FOCUS, PASSWORD, VALUE):
+        for property_id in (RECTANGLE, TYPE, NAME, FOCUS, PASSWORD, VALUE, READ_ONLY):
             self._cache.AddProperty(property_id)
         wanted = None
         for kind in KINDS:
@@ -199,6 +199,9 @@ class Screen:
                 continue
             if box.right <= box.left or box.bottom <= box.top:
                 continue
+            # Un buscador con sugerencias, como el de YouTube, se presenta como lista.
+            if kind == "choice" and item.GetCachedPropertyValue(READ_ONLY) is False:
+                kind = "field"
             if kind == "field" and program in BROWSERS and (
                 "direccion" in plain(name) or "address" in plain(name)
             ):
