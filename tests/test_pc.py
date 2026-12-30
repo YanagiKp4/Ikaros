@@ -70,6 +70,17 @@ def test_closest_program_tolerates_mishearing():
     assert closest("lavadora", ["Spotify", "Excel"]) is None
 
 
+def test_opens_edge_when_heard_in_spanish(monkeypatch):
+    opened = []
+    monkeypatch.setattr(windows, "start_menu", lambda: {"Microsoft Edge": "MSEdge"})
+    monkeypatch.setattr(windows.subprocess, "Popen", opened.append)
+
+    answer = windows.Computer().run(parse("Quiero que abras eje."))
+
+    assert answer == "Abriendo Microsoft Edge."
+    assert opened == [["explorer.exe", "shell:AppsFolder\\MSEdge"]]
+
+
 class FakeVad:
     """Una frase por cada llamada a "say"."""
 

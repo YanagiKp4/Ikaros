@@ -29,9 +29,11 @@ SITES = {
     "Netflix": "https://www.netflix.com",
     "Spotify": "https://open.spotify.com",
 }
-# Windows en español les pone otro nombre que el que se suele decir.
+# Windows en español les pone otro nombre que el que se suele decir, y "Edge" dicho en
+# español a veces se oye "eje".
 NICKNAMES = {
-    "chrome": "Google Chrome", "edge": "Microsoft Edge", "navegador": "Microsoft Edge",
+    "chrome": "Google Chrome", "edge": "Microsoft Edge", "eje": "Microsoft Edge",
+    "navegador": "Microsoft Edge",
     "explorador": "Explorador de archivos", "configuracion": "Configuración",
 }
 SEARCH_SECONDS = 6
