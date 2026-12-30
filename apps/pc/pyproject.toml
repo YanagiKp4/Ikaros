@@ -1,0 +1,23 @@
+[project]
+name = "ikaros-pc"
+version = "0.1.0"
+description = "Ikaros en Windows: escucha su nombre, responde en voz alta y abre programas."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "numpy",
+    "pycaw; sys_platform == 'win32'",
+    "pystray",
+    "pillow",
+    "pywebview",
+    # La version 2 quito la lectura de texto en espanol de las voces Piper.
+    "sherpa-onnx<2",
+    # uv no ve que la anterior la necesita: sin ella se usa el motor viejo de Windows.
+    "sherpa-onnx-core<2",
+    "sounddevice",
+]
+
+[dependency-groups]
+dev = ["pyinstaller"]
+
+[tool.uv]
+package = false

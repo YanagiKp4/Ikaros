@@ -305,3 +305,17 @@ Pendiente, sin orden definitivo:
 - App instalable desde el navegador.
 
 WhatsApp y las tiendas de apps quedan fuera porque cobran.
+
+## Ikaros en la PC
+
+`apps/pc` es un programa para Windows que atiende cuando se dice "Ikaros".
+
+- Oye y habla con modelos que funcionan dentro de la PC. Lo que no empieza con su nombre
+  se descarta sin guardarlo ni enviarlo.
+- Abre programas del menu Inicio, cambia el volumen y busca archivos por nombre sin usar
+  el asistente. Lo demas se envia como texto a `POST /assistant/messages`.
+- Muestra la web de Ikaros en una ventana (`/?pc`) y usa su sesion. No abre ningun puerto.
+- El instalador lo crea `.github/workflows/pc.yml` y lo publica en Releases al fusionar en
+  `main`. No esta firmado: Windows avisa al abrirlo.
+
+Para probarlo en Windows: `cd apps/pc`, `uv sync` y `uv run python ikaros.py`.

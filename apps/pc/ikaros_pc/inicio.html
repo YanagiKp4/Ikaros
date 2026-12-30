@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<title>Ikaros</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; box-sizing: border-box; padding: 2rem 1.5rem;
+    background: #1a111f; color: #f1e8e4; font: 16px/1.5 "Segoe UI", sans-serif;
+    display: grid; align-content: center; gap: 1rem; }
+  h1 { margin: 0; font: 400 1.9rem Georgia, serif; }
+  p { margin: 0; color: #b5a4b6; }
+  input { width: 100%; box-sizing: border-box; padding: .7rem; border-radius: 6px;
+    border: 1px solid #7d6986; background: #120b16; color: inherit; font: inherit; }
+  button { padding: .7rem 1rem; border: 0; border-radius: 6px; background: #e9c48a;
+    color: #120b16; font: 600 1rem "Segoe UI", sans-serif; cursor: pointer; }
+  button:disabled { opacity: .5; }
+  .quiet { background: transparent; color: #e9c48a; border: 1px solid #7d6986; }
+  progress { width: 100%; accent-color: #e9c48a; }
+  section { display: grid; gap: 1rem; }
+  [hidden] { display: none; }
+  #problem { color: #f29a88; }
+  .big { font: 400 1.6rem Georgia, serif; color: #f4d7a6; }
+</style>
+<h1 id="title">Hola, soy Ikaros</h1>
+<section id="address" hidden>
+  <p>Pega la dirección de tu Ikaros. Está en la web, en Configuración, en la parte
+    “Ikaros en tu PC”.</p>
+  <input id="url" aria-label="Dirección de tu Ikaros" placeholder="https://" autofocus>
+  <button onclick="send()">Continuar</button>
+</section>
+<section id="download" hidden>
+  <p id="about">Voy a bajar lo necesario para oírte y hablarte dentro de tu PC: 560 MB.
+    Es una sola vez. Lo que oiga no sale de aquí, salvo lo que me pidas.</p>
+  <progress id="bar" max="1" value="0" hidden></progress>
+  <button id="get" onclick="get()">Descargar</button>
+</section>
+<section id="training" hidden>
+  <p>Enséñame cómo dices mi nombre. Cuando veas la palabra, dila:</p>
+  <p class="big" id="word">Preparando...</p>
+  <p id="count" role="status"></p>
+  <button class="quiet" onclick="pywebview.api.skip_training()">Omitir</button>
+</section>
+<section id="loading" hidden><p>Abriendo...</p></section>
+<p id="problem" role="alert"></p>
+<script>
+  const el = (id) => document.getElementById(id);
+  function show(id) {
+    for (const part of document.querySelectorAll("section")) part.hidden = part.id !== id;
+    el("problem").textContent = "";
+  }
+  function problem(text) {
+    el("problem").textContent = text;
+    el("get").hidden = false;
+    el("bar").hidden = true;
+  }
+  async function send() {
+    const failure = await pywebview.api.save_address(el("url").value);
+    if (failure) problem(failure);
+  }
+  function get() {
+    el("problem").textContent = "";
+    el("get").hidden = true;
+    el("bar").hidden = false;
+    pywebview.api.download();
+  }
+  function progress(value) { el("bar").value = value; }
+  function train(done, total, heard) {
+    el("word").textContent = "Ikaros";
+    el("count").textContent = heard === null ? `Van ${done} de ${total}`
+      : `Eso no sonó a mi nombre. Van ${done} de ${total}`;
+  }
+  el("url").addEventListener("keydown", (event) => event.key === "Enter" && send());
+  addEventListener("pywebviewready", () => pywebview.api.ready());
+</script>
+</html>

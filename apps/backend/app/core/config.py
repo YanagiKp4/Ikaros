@@ -104,9 +104,10 @@ CLOUDFLARE_AI_TOKEN = os.getenv("CLOUDFLARE_AI_TOKEN")
 # Telegram no dice la zona horaria de quien escribe; la web sí.
 ASSISTANT_TIME_ZONE = os.getenv("ASSISTANT_TIME_ZONE", "America/Lima")
 
-# Sin estos dos valores, no se puede conectar el calendario ni el correo.
-GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
-GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
+# Sin estos dos valores, no se puede conectar el calendario ni el correo. Al copiarlos
+# se cuelan saltos de línea, que Google rechaza.
+GOOGLE_CLIENT_ID = "".join(os.getenv("GOOGLE_CLIENT_ID", "").split())
+GOOGLE_CLIENT_SECRET = "".join(os.getenv("GOOGLE_CLIENT_SECRET", "").split())
 
 REMINDER_WORKER_INTERVAL_SECONDS = _positive_float(
     "REMINDER_WORKER_INTERVAL_SECONDS",

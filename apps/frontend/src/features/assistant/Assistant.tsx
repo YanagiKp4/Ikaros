@@ -15,7 +15,7 @@ const examples = [
   "¿Cuál es la clave del wifi?",
 ];
 
-function sendError(cause: unknown): string {
+export function sendError(cause: unknown): string {
   if (cause instanceof ApiError) {
     if (cause.status === 429) {
       return "Se acabó el uso gratuito del asistente por hoy. Vuelve a las 7 p. m. de Lima.";

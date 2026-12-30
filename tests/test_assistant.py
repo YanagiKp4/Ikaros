@@ -502,6 +502,7 @@ def test_list_is_chronological_and_can_be_cleared(api, ai):
 
 @pytest.mark.parametrize("answer, status_code", [
     (httpx.Response(429, json={"errors": [{"code": 3036}]}), 429),
+    (httpx.Response(429, json={"errors": [{"code": 4006}]}), 429),
     (httpx.Response(429, json={"errors": [{"code": 3040}]}), 504),
     (httpx.Response(500), 504),
     (httpx.Response(200, json={"choices": []}), 504),
