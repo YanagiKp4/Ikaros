@@ -11,6 +11,7 @@ import webbrowser
 from pathlib import Path
 
 from .commands import Command, FindFile, OpenApp, Volume, closest
+from .searches import Search
 from .wake import plain
 
 NO_WINDOW = 0x08000000
@@ -115,6 +116,10 @@ class Computer:
         if len(answers) == 1:
             return answers[0]
         return " ".join(answer for answer in answers if answer)
+
+    def search(self, search: Search) -> str:
+        webbrowser.open(search.url)
+        return f"Buscando {search.words} en {search.site}."
 
     def _run_one(self, command: Command) -> str | None:
         if isinstance(command, OpenApp):

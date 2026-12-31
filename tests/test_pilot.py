@@ -7,7 +7,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parents[1] / "apps" / "pc"))
 
 from ikaros_pc.commands import OpenApp  # noqa: E402
-from ikaros_pc.pilot import STOPPED, Job, Pilot, pilot_job  # noqa: E402
+from ikaros_pc.pilot import STOPPED, TAKEN_OVER, Job, Pilot, pilot_job  # noqa: E402
+from ikaros_pc.searches import parse_search  # noqa: E402
 from ikaros_pc.rules import (  # noqa: E402
     Action, Ask, Element, Refuse, Window, for_model, judge, off_limits,
 )
@@ -99,8 +100,7 @@ def test_long_numbers_stay_in_the_pc():
 
 
 @pytest.mark.parametrize("text, opens", [
-    ("Abre YouTube y pon música", OpenApp("youtube")),
-    ("Quiero que abras Spotify y busques rock", OpenApp("spotify")),
+    ("Abre YouTube y pausa el video", OpenApp("youtube")),
     ("Pon música de los noventa", None),
     ("Quiero que en el buscador de YouTube pongas rock", None),
     ("En YouTube pon una canción de Maná", None),
@@ -124,15 +124,62 @@ def test_jobs_for_the_pilot(text, opens):
     "Busca en mi gmail si algún trabajo se quiere poner en contacto conmigo",
     "Anota que tengo que subir el video a YouTube", "Guarda la clave de Netflix",
     "Recuérdame buscar el video de YouTube", "Pon pan en la lista",
-    "Tengo que buscar un regalo", "Busca en mi correo si hay trabajo", "Ponme un recordatorio a las 9",
+    "Tengo que buscar un regalo", "Busca en mi correo si hay trabajo",
+    "Ponme un recordatorio a las 9",
 ])
 def test_the_rest_is_not_for_the_pilot(text):
     assert pilot_job(text) is None
 
 
+@pytest.mark.parametrize("text, site, words, more", [
+    ("busca rock en español en YouTube.", "YouTube", "rock en español", False),
+    ("Quiero que en el buscador de YouTube pongas rock en español", "YouTube",
+     "rock en español", False),
+    ("Abre YouTube y pon música", "YouTube", "música", True),
+    ("Abre YouTube, busca Maná", "YouTube", "Maná", False),
+    ("Quiero que abras Spotify y busques rock", "Spotify", "rock", False),
+    ("Pon la canción Feliz año en YouTube, por favor", "YouTube",
+     "canción Feliz año", True),
+    ("Pon una canción de Maná", "YouTube", "canción de Maná", True),
+    ("Busca en YouTube gatos y reproduce el primero", "YouTube", "gatos", True),
+    ("¿Puedes buscar clima en Google?", "Google", "clima", False),
+])
+def test_searches_on_known_sites(text, site, words, more):
+    search = parse_search(text)
+    assert (search.site, search.words, search.more) == (site, words, more)
+    assert pilot_job(text).search == search
+    assert pilot_job(f"Modo piloto, {text}").search == search
+
+
+@pytest.mark.parametrize("text", [
+    "Pon el primer video", "Pausa el video", "Pon ese video en YouTube",
+    "Pon el video en pantalla completa", "Escribe hola en el bloc de notas",
+])
+def test_these_need_the_screen(text):
+    assert parse_search(text) is None
+
+
+def test_what_was_said_cannot_change_the_address():
+    search = parse_search("Busca gatos en Google")
+    assert search.url == "https://www.google.com/search?q=gatos"
+    odd = type(search)("YouTube", "a&b=c/../ñ", False)
+    assert odd.url.endswith("?search_query=a%26b%3Dc%2F..%2F%C3%B1")
+
+
+def test_a_site_behind_another_window_is_not_opened_again():
+    screen, opened = FakeScreen(window(title="Otra ventana")), []
+    steps = [Action("open", text="YouTube"), Action("open", text="YouTube"), DONE]
+    pilot = Pilot(
+        screen, lambda _: steps.pop(0), lambda _: True,
+        lambda name: opened.append(name) or "Abriendo YouTube.", lambda _: None,
+    )
+    assert pilot.run(Job("pedido")) == "Listo."
+    assert opened == ["YouTube"] and screen.brought == ["YouTube", "YouTube"]
+
+
 class FakeScreen:
     def __init__(self, *windows):
-        self.windows, self.performed = list(windows), []
+        self.windows, self.performed, self.brought = list(windows), [], []
         self.moved = False
         self.changed = False
 
@@ -152,8 +199,12 @@ class FakeScreen:
         self.performed.append(action)
         return True
 
-    def settle(self, opening=False):
+    def settle(self):
         pass
+
+    def bring(self, name):
+        self.brought.append(name)
+        return True
 
 
 def fly(screen, steps, allow=True, job=Job("pedido")):
@@ -204,7 +255,7 @@ def test_moving_the_mouse_stops_it():
     screen = FakeScreen(SEND)
     screen.moved = True
     answer, _, views = fly(screen, [Action("click", 1)])
-    assert answer == STOPPED and views == [] and screen.performed == []
+    assert answer == TAKEN_OVER and views == [] and screen.performed == []
 
 
 def test_changed_screen_is_not_touched():

@@ -6,12 +6,14 @@ from dataclasses import dataclass, field
 
 from .commands import OpenApp, parse
 from .rules import Action, Ask, Refuse, Window, for_model, host, judge, off_limits
+from .searches import Search, parse_search, tidy
 from .wake import plain
 
 MAX_STEPS = 15
 # Cada paso gasta cuota del asistente: deja bastante para el resto del día.
 MAX_STEPS_A_DAY = 80
 STOPPED = "Me detuve."
+TAKEN_OVER = "Me detuve porque se movió el mouse."
 
 _ASKS_PILOT = re.compile(
     r"(?:quiero que |por favor )?(?:activa |activar |usa |con |en )?(?:el )?"
@@ -48,15 +50,21 @@ class Job:
     request: str
     # El programa que se abre primero, sin gastar un paso del asistente.
     opens: OpenApp | None = None
+    # Una búsqueda que se abre ya hecha.
+    search: Search | None = None
 
 
 def pilot_job(text: str) -> Job | None:
     """El trabajo para el piloto, o nada si no hace falta manejar la pantalla."""
-    clean = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", plain(text))).strip()
+    said, clean = tidy(text)
     if asked := _ASKS_PILOT.match(clean):
-        return Job(asked[1] or text)
+        # Con sus tildes: así se busca y así lo lee la inteligencia artificial.
+        request = said[asked.start(1):] or text
+        return Job(request, search=parse_search(request))
     if _ABOUT_SAVED.search(clean.replace("bloc de notas", "")):
         return None
+    if not _QUESTION.match(clean) and (search := parse_search(text)):
+        return Job(text, search=search)
     first, _, rest = clean.partition(" y ")
     commands = parse(first)
     if rest and len(commands) == 1 and isinstance(commands[0], OpenApp):
@@ -78,6 +86,7 @@ class Pilot:
     tell: Callable[[str], None]
     stop: threading.Event = field(default_factory=threading.Event)
     _written: str = ""
+    _opened: set[str] = field(default_factory=set)
 
     def run(self, job: Job) -> str:
         """Lo que hay que decir al terminar."""
@@ -86,9 +95,19 @@ class Pilot:
         self.tell("Mirando la pantalla")
         if job.opens:
             history.append(self._open(job.opens.name))
+        elif job.search:
+            # Ya se abrió: solo falta traerla adelante.
+            self._opened.add(plain(job.search.site))
+            self.screen.bring(job.search.site)
+            history.append(
+                f"Buscar “{job.search.words}” en {job.search.site}: hecho, se ven los "
+                "resultados."
+            )
         for _ in range(MAX_STEPS):
-            if self._stopped():
+            if self.stop.is_set():
                 return STOPPED
+            if self.screen.taken_over():
+                return TAKEN_OVER
             window = self.screen.read()
             if window is None:
                 return "No veo ninguna ventana abierta."
@@ -147,8 +166,15 @@ class Pilot:
 
     def _open(self, name: str) -> str:
         self.tell(f"Abrir {name}")
+        if plain(name) in self._opened:
+            # Quedó detrás de otra ventana: abrirlo otra vez solo suma pestañas.
+            found = self.screen.bring(name)
+            return f"{name} ya estaba abierto" + (
+                " y ahora está adelante." if found else ", pero no encuentro su ventana."
+            )
+        self._opened.add(plain(name))
         answer = self.open_app(name)
-        self.screen.settle(opening=True)
+        self.screen.bring(name)
         return answer
 
     @staticmethod

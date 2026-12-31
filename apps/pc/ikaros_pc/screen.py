@@ -41,6 +41,9 @@ MOUSE_DOWN, MOUSE_UP, WHEEL = 0x2, 0x4, 0x800
 TAKE_OVER_PIXELS = 25
 # Después de contestar con el mouse, lo que tarda en soltarlo.
 LET_GO_SECONDS = 2
+# Lo que puede tardar en aparecer un programa o un sitio.
+OPENING_SECONDS = 12
+MINIMIZE, RESTORE = 6, 9
 
 
 class _Mouse(ctypes.Structure):
@@ -138,6 +141,57 @@ class Screen:
 
         self._user.EnumWindows(look, 0)
         return found[0] if found else None
+
+    def _named_window(self, name: str) -> int | None:
+        """La más cercana que tiene ese nombre en el título, aunque esté minimizada."""
+        found = []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def look(handle, _):
+            if (
+                self._user.IsWindowVisible(handle) and self._process(handle) != os.getpid()
+                and not self._cloaked(handle)
+                and self._class(handle) not in SYSTEM_CLASSES
+                and plain(name) in plain(self._title(handle))
+            ):
+                found.append(handle)
+                return False
+            return True
+
+        self._user.EnumWindows(look, 0)
+        return found[0] if found else None
+
+    def bring(self, name: str) -> bool:
+        """Espera la ventana recién abierta y la trae adelante.
+
+        Windows suele dejar detrás lo que abre un programa que no está en uso.
+        """
+        limit = time.monotonic() + OPENING_SECONDS
+        handle = None
+        while handle is None and time.monotonic() < limit:
+            time.sleep(0.5)
+            handle = self._named_window(name)
+        if handle is None:
+            return False
+        raised = self._raise(handle)
+        # El título aparece antes que el contenido.
+        time.sleep(2.5)
+        return raised
+
+    def _raise(self, handle: int) -> bool:
+        window = wintypes.HWND(handle)
+        if self._user.IsIconic(window):
+            self._user.ShowWindow(window, RESTORE)
+        # Windows solo deja pasar una ventana adelante a quien recibió la última
+        # entrada: este movimiento de cero píxeles cuenta como tal.
+        self._send_mouse(0)
+        self._user.SetForegroundWindow(window)
+        time.sleep(0.2)
+        if self._user.GetForegroundWindow() != handle:
+            self._user.ShowWindow(window, MINIMIZE)
+            self._user.ShowWindow(window, RESTORE)
+            time.sleep(0.4)
+        return self._user.GetForegroundWindow() == handle
 
     def _cloaked(self, handle) -> bool:
         cloaked = wintypes.DWORD()
@@ -314,8 +368,7 @@ class Screen:
     def _focus(self, window: Window) -> bool:
         """Lo que se teclea va a la ventana activa: tiene que ser esa."""
         if self._user.GetForegroundWindow() != window.handle:
-            self._user.SetForegroundWindow(wintypes.HWND(window.handle))
-            time.sleep(0.2)
+            self._raise(window.handle)
         return self._user.GetForegroundWindow() == window.handle
 
     def _move(self, x: int, y: int):
@@ -347,8 +400,8 @@ class Screen:
 
     # Esperar y soltar
 
-    def settle(self, opening: bool = False):
-        time.sleep(3 if opening else 1.2)
+    def settle(self):
+        time.sleep(1.2)
 
     def taken_over(self) -> bool:
         """La persona movió el mouse: quiere el control."""

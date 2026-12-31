@@ -26,6 +26,12 @@ _UNFINISHED = re.compile(
     r"abrir|reproduce|reproduzcas)\.?)\s*$",
     re.IGNORECASE,
 )
+# "Abre YouTube" suele seguir con "y pon...": se espera un momento.
+MORE_SECONDS = 1.5
+_MAY_FOLLOW = re.compile(
+    r"\babr\w+ (?:el |la )?(?:you ?tube|spotify|google|netflix|tiktok|wikipedia|"
+    r"whatsapp)\W*$", re.IGNORECASE,
+)
 # El detector de voz corta la "I" de "Ikaros": se recupera un poco de audio anterior.
 LEAD_SAMPLES = int(RATE * 0.4)
 MEMORY_SAMPLES = RATE * 25
@@ -143,9 +149,9 @@ class Ears:
         if self._partial:
             text = f"{self._partial.rstrip(' .,…')} {text}"
             self._partial = ""
-        elif _UNFINISHED.search(text):
+        elif (cut := _UNFINISHED.search(text)) or _MAY_FOLLOW.search(text):
             self._partial = text
-            self._waiting_until = self._clock() + REST_SECONDS
+            self._waiting_until = self._clock() + (REST_SECONDS if cut else MORE_SECONDS)
             self._on_wake()
             return
         self._on_request(text)
