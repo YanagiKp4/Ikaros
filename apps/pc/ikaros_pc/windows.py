@@ -11,7 +11,7 @@ import webbrowser
 from pathlib import Path
 
 from .commands import Command, FindFile, OpenApp, Volume, closest
-from .searches import Search
+from .searches import YOUTUBE_HEARD, Search
 from .wake import plain
 
 NO_WINDOW = 0x08000000
@@ -37,7 +37,7 @@ NICKNAMES = {
     "ege": "Microsoft Edge", "ej": "Microsoft Edge", "ech": "Microsoft Edge",
     "navegador": "Microsoft Edge",
     "explorador": "Explorador de archivos", "configuracion": "Configuración",
-}
+} | dict.fromkeys(YOUTUBE_HEARD, "YouTube")
 SEARCH_SECONDS = 6
 SKIPPED_FOLDERS = {"node_modules", "__pycache__", "appdata"}
 

@@ -140,6 +140,8 @@ def test_the_rest_is_not_for_the_pilot(text):
     ("Quiero que abras Spotify y busques rock", "Spotify", "rock", False),
     ("Pon la canción Feliz año en YouTube, por favor", "YouTube",
      "canción Feliz año", True),
+    ("Pon una canción de Maná en O tube", "YouTube", "canción de Maná", True),
+    ("Abre yo tuve y pon rock", "YouTube", "rock", True),
     ("Pon una canción de Maná", "YouTube", "canción de Maná", True),
     ("Busca en YouTube gatos y reproduce el primero", "YouTube", "gatos", True),
     ("¿Puedes buscar clima en Google?", "Google", "clima", False),

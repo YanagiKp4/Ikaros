@@ -29,7 +29,7 @@ _UNFINISHED = re.compile(
 # "Abre YouTube" suele seguir con "y pon...": se espera un momento.
 MORE_SECONDS = 1.5
 _MAY_FOLLOW = re.compile(
-    r"\babr\w+ (?:el |la )?(?:you ?tube|spotify|google|netflix|tiktok|wikipedia|"
+    r"\babr\w+ (?:el |la )?(?:you ?tube|yo tu[bv]e|o tube|yutube?|spotify|google|netflix|tiktok|wikipedia|"
     r"whatsapp)\W*$", re.IGNORECASE,
 )
 # El detector de voz corta la "I" de "Ikaros": se recupera un poco de audio anterior.

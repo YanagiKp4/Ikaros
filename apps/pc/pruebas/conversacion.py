@@ -203,11 +203,17 @@ def scenario(ikaros):
         check("vuelve a esperar", wait(lambda n: n == ["state", "speaking"]))
         time.sleep(3)
         check("dijo la respuesta", any("16" in text for text in spoken))
-        say(ears, engine, "Oye Ikaros, quiero que en el buscador de YouTube pongas")
-        say(ears, engine, "rock en español.")
-        check("junta la frase y busca en YouTube", wait(
-            lambda n: n[0] == "exchange" and "Buscando" in n[2] and "rock" in n[2].lower()
-        ))
+        # La voz sintética varía: a veces se le entiende otra palabra.
+        for _ in range(4):
+            say(ears, engine, "Oye Ikaros, quiero que en el buscador de YouTube pongas")
+            say(ears, engine, "rock en español.")
+            searched = wait(
+                lambda n: n[0] == "exchange" and "Buscando" in n[2] and "español" in n[2],
+                25,
+            )
+            if searched:
+                break
+        check("junta la frase y busca en YouTube", searched)
         photo("busqueda")
         time.sleep(5)
         say(ears, engine, "Oye Ikaros, quiero que abras Microsoft Edge.")

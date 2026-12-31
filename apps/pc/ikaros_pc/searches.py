@@ -17,12 +17,13 @@ PAGES = {
 }
 _PLAYERS = {"YouTube", "Spotify"}
 # Como los escribe el transcriptor.
-_HEARD = {"you tube": "YouTube", "yutub": "YouTube", "yutube": "YouTube"} | {
-    plain(name): name for name in PAGES
-}
+YOUTUBE_HEARD = (
+    "you tube", "yutub", "yutube", "yo tuve", "yo tube", "yo tu", "o tube", "youtu",
+)
+_HEARD = {plain(name): name for name in PAGES} | dict.fromkeys(YOUTUBE_HEARD, "YouTube")
 _SITE = (
     r"(?:(?:el|la) )?(?:(?:buscador|pagina|barra) (?:de busqueda )?de )?"
-    rf"(?P<site>{'|'.join(_HEARD)})"
+    rf"(?P<site>{'|'.join(sorted(_HEARD, key=len, reverse=True))})"
 )
 _PLAY = r"(?:pon|ponga|pongas|poner|ponme|reproduce|reproduzca|reproduzcas|reproducir|toca|toques)"
 _VERB = (
