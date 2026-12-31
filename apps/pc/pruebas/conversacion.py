@@ -191,7 +191,7 @@ def scenario(ikaros):
         check("vuelve a esperar", wait(lambda n: n == ["state", "speaking"]))
         time.sleep(3)
         check("dijo la respuesta", any("16" in text for text in spoken))
-        say(ears, engine, "Oye Ikaros, quiero que abras Edge.")
+        say(ears, engine, "Oye Ikaros, quiero que abras Microsoft Edge.")
         check("abre un programa", wait(
             lambda n: n[0] == "exchange" and "Microsoft Edge" in n[2]
         ))

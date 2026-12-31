@@ -30,9 +30,10 @@ SITES = {
     "Spotify": "https://open.spotify.com",
 }
 # Windows en español les pone otro nombre que el que se suele decir, y "Edge" dicho en
-# español a veces se oye "eje".
+# español a veces se oye "eje" o "ege".
 NICKNAMES = {
     "chrome": "Google Chrome", "edge": "Microsoft Edge", "eje": "Microsoft Edge",
+    "ege": "Microsoft Edge", "ej": "Microsoft Edge", "ech": "Microsoft Edge",
     "navegador": "Microsoft Edge",
     "explorador": "Explorador de archivos", "configuracion": "Configuración",
 }
