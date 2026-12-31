@@ -135,6 +135,33 @@ def test_what_is_not_for_ikaros_is_dropped(ears):
     assert events == []
 
 
+def test_waits_for_the_rest_of_a_sentence(ears):
+    _, say, events, _ = ears
+    say("Ikaros, quiero que en el buscador de YouTube pongas...")
+    assert events == ["wake"]
+    say("rock en español")
+    assert events[-1] == "Quiero que en el buscador de YouTube pongas rock en español"
+
+
+def test_opening_a_site_waits_for_what_follows(ears):
+    _, say, events, now = ears
+    say("Ikaros, abre YouTube.")
+    say("Y pon rock.")
+    assert events[-1] == "Abre YouTube Y pon rock."
+    say("Ikaros, abre YouTube.")
+    now[0] += 2
+    say("")
+    assert events[-1] == "Abre YouTube."
+
+
+def test_half_a_sentence_is_still_answered(ears):
+    _, say, events, now = ears
+    say("Ikaros, busca")
+    now[0] = 5
+    say("")
+    assert events == ["wake", "Busca"]
+
+
 def test_name_then_request(ears):
     _, say, events, _ = ears
     say("Ikaros")

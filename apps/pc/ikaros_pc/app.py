@@ -206,7 +206,7 @@ class Ikaros:
             logger.exception("A command for the PC failed")
             answer = "No pude hacerlo. Prueba otra vez."
         if answer is None and not commands and (job := pilot_job(text)):
-            answer = self.fly(text, job)
+            answer = self._work(text, job)
         if answer is not None:
             self.tell_page("ikarosExchange", text, answer)
             self.answer(answer)
@@ -221,6 +221,20 @@ class Ikaros:
             self.answered("Primero inicia sesión en la ventana de Ikaros.")
 
     # Modo piloto
+
+    def _work(self, text: str, job: Job) -> str:
+        if job.search:
+            try:
+                answer = self.computer.search(job.search)
+                if not job.search.more:
+                    from .screen import Screen
+
+                    Screen().bring(job.search.site)
+                    return answer
+            except Exception:
+                logger.exception("The search failed")
+                return "No pude abrir la búsqueda. Prueba otra vez."
+        return self.fly(text, job)
 
     def fly(self, text: str, job: Job) -> str:
         """Hace el trabajo en la pantalla y devuelve qué decir."""

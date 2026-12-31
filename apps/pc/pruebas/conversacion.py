@@ -140,6 +140,18 @@ def pilot(ikaros):
     answer = fly(ikaros, [["click", "Enviar"]], [True])
     check("si digo que sí, envía", visited("/enviado") and answer == "Listo.")
 
+    # Lo que se abre queda detrás de otra ventana.
+    browse("/sitio")
+    notepad = subprocess.Popen(["notepad.exe"])
+    time.sleep(3)
+    answer = fly(ikaros, [["open", None, "Tienda de musica"],
+                          ["write", "Buscar canciones", "salsa"]], [])
+    titles = [n[1]["title"] for n in notes if n[0] == "step"]
+    print("Ventanas:", titles, flush=True)
+    check("el bloc de notas estaba adelante", "Tienda" not in titles[0])
+    check("trae adelante lo que quedó detrás", "Tienda" in titles[1])
+    notepad.kill()
+
     def move_mouse():
         wait(lambda n: n[0] == "step", 20)
         time.sleep(3)
@@ -147,7 +159,7 @@ def pilot(ikaros):
         ikaros._steps.put(Action("scroll", text="down"))
 
     answer = fly(ikaros, [["wait"]], [], move_mouse)
-    check("mover el mouse lo detiene", answer == "Me detuve.")
+    check("mover el mouse lo detiene", "se movió el mouse" in answer)
 
     def press_stop():
         wait(lambda n: n[0] == "step", 20)
@@ -191,6 +203,19 @@ def scenario(ikaros):
         check("vuelve a esperar", wait(lambda n: n == ["state", "speaking"]))
         time.sleep(3)
         check("dijo la respuesta", any("16" in text for text in spoken))
+        # La voz sintética varía: a veces se le entiende otra palabra.
+        for _ in range(4):
+            say(ears, engine, "Oye Ikaros, quiero que en el buscador de YouTube busques")
+            say(ears, engine, "rock en español.")
+            searched = wait(
+                lambda n: n[0] == "exchange" and "Buscando" in n[2] and "rock" in n[2].lower(),
+                25,
+            )
+            if searched:
+                break
+        check("junta la frase y busca en YouTube", searched)
+        photo("busqueda")
+        time.sleep(5)
         say(ears, engine, "Oye Ikaros, quiero que abras Microsoft Edge.")
         check("abre un programa", wait(
             lambda n: n[0] == "exchange" and "Microsoft Edge" in n[2]
