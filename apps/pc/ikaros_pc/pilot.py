@@ -104,18 +104,16 @@ class Pilot:
                 "resultados."
             )
         for _ in range(MAX_STEPS):
-            if self.stop.is_set():
-                return STOPPED
-            if self.screen.taken_over():
-                return TAKEN_OVER
+            if reason := self._stopped():
+                return reason
             window = self.screen.read()
             if window is None:
                 return "No veo ninguna ventana abierta."
             if problem := off_limits(window):
                 return problem
             action = self.next_step(self._describe(job.request, window, history))
-            if self._stopped():
-                return STOPPED
+            if reason := self._stopped():
+                return reason
             if isinstance(action, str):
                 return action
             if action.name == "done":
@@ -129,12 +127,15 @@ class Pilot:
 
             result = self._attempt(action, window)
             if result is None:
-                return STOPPED
+                return self._stopped() or STOPPED
             history.append(result)
         return "Era un trabajo muy largo. Quedó hasta donde se ve en la pantalla."
 
-    def _stopped(self) -> bool:
-        return self.stop.is_set() or self.screen.taken_over()
+    def _stopped(self) -> str:
+        """Por qué hay que detenerse, si hace falta."""
+        if self.stop.is_set():
+            return STOPPED
+        return TAKEN_OVER if self.screen.taken_over() else ""
 
     def _attempt(self, action: Action, window: Window) -> str | None:
         """Qué pasó, para el siguiente paso. None si la persona lo detuvo."""

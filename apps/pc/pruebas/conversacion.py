@@ -205,10 +205,10 @@ def scenario(ikaros):
         check("dijo la respuesta", any("16" in text for text in spoken))
         # La voz sintética varía: a veces se le entiende otra palabra.
         for _ in range(4):
-            say(ears, engine, "Oye Ikaros, quiero que en el buscador de YouTube pongas")
+            say(ears, engine, "Oye Ikaros, quiero que en el buscador de YouTube busques")
             say(ears, engine, "rock en español.")
             searched = wait(
-                lambda n: n[0] == "exchange" and "Buscando" in n[2] and "español" in n[2],
+                lambda n: n[0] == "exchange" and "Buscando" in n[2] and "rock" in n[2].lower(),
                 25,
             )
             if searched:
