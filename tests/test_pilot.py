@@ -102,6 +102,13 @@ def test_long_numbers_stay_in_the_pc():
     ("Abre YouTube y pon música", OpenApp("youtube")),
     ("Quiero que abras Spotify y busques rock", OpenApp("spotify")),
     ("Pon música de los noventa", None),
+    ("Quiero que en el buscador de YouTube pongas rock", None),
+    ("En YouTube pon una canción de Maná", None),
+    ("Puedes buscar gatos en Google", None),
+    ("Escribe hola en el bloc de notas", None),
+    ("Pausa el video", None),
+    ("Haz clic en el primero", None),
+    ("Quiero que abras WhatsApp y le escribas a mamá", OpenApp("whatsapp")),
     ("Busca gatos en YouTube", None),
     ("Modo piloto: ordena mi escritorio", None),
 ])
@@ -113,7 +120,11 @@ def test_jobs_for_the_pilot(text, opens):
 @pytest.mark.parametrize("text", [
     "¿Qué tengo mañana?", "Recuérdame pagar la luz y comprar pan",
     "Abre Chrome", "Anota que la clave es girasol", "¿Tengo correos nuevos?",
-    "Busca en mi correo si hay trabajo", "Ponme un recordatorio a las 9",
+    "¿Qué es YouTube?", "¿Cómo pongo música en Spotify?", "Sube el volumen",
+    "Busca en mi gmail si algún trabajo se quiere poner en contacto conmigo",
+    "Anota que tengo que subir el video a YouTube", "Guarda la clave de Netflix",
+    "Recuérdame buscar el video de YouTube", "Pon pan en la lista",
+    "Tengo que buscar un regalo", "Busca en mi correo si hay trabajo", "Ponme un recordatorio a las 9",
 ])
 def test_the_rest_is_not_for_the_pilot(text):
     assert pilot_job(text) is None

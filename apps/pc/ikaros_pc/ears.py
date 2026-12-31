@@ -4,6 +4,7 @@ Todo ocurre en la memoria de la PC. Lo que no empieza con su nombre se descarta:
 guarda, no se registra y no se envía.
 """
 import queue
+import re
 import time
 from collections.abc import Callable
 
@@ -16,6 +17,15 @@ BLOCK = 512
 # Para saber si lo llamaron basta con el inicio de la frase.
 WAKE_SAMPLES = int(RATE * 2.5)
 WAIT_SECONDS = 8
+# Lo que se espera el resto de una frase que quedó a medias.
+REST_SECONDS = 4
+# Una frase no termina en estas palabras: quien habla está pensando lo que sigue.
+_UNFINISHED = re.compile(
+    r"(?:…|\.\.\.|,|\b(?:de|del|en|el|la|los|las|un|una|a|al|y|o|que|por|para|con|mi|mis|"
+    r"pon|ponga|pongas|poner|busca|busques|buscar|escribe|escribas|escribir|abre|abras|"
+    r"abrir|reproduce|reproduzcas)\.?)\s*$",
+    re.IGNORECASE,
+)
 # El detector de voz corta la "I" de "Ikaros": se recupera un poco de audio anterior.
 LEAD_SAMPLES = int(RATE * 0.4)
 MEMORY_SAMPLES = RATE * 25
@@ -40,6 +50,7 @@ class Ears:
         self.learned = set(learned)
         self._clock = clock
         self._waiting_until: float | None = None
+        self._partial = ""
         self._on_name: Callable[[str], None] | None = None
         self._closed = False
         self._recent = np.zeros(0, dtype=np.float32)
@@ -63,6 +74,7 @@ class Ears:
         """Mientras Ikaros habla o piensa, no debe oírse a sí mismo."""
         self._closed = True
         self._waiting_until = None
+        self._partial = ""
         self.level = 0.0
 
     def open(self):
@@ -93,7 +105,11 @@ class Ears:
             and not self._vad.is_speech_detected()
         ):
             self._waiting_until = None
-            self._on_silence()
+            if self._partial:
+                partial, self._partial = self._partial, ""
+                self._on_request(partial)
+            else:
+                self._on_silence()
 
     def _hear(self, samples: np.ndarray):
         if self._on_name:
@@ -104,10 +120,10 @@ class Ears:
             if text:
                 self._waiting_until = None
                 called = split_wake(text, self.learned)
-                if called == "":
+                if called == "" and not self._partial:
                     self.expect_request()
                 else:
-                    self._on_request(called or text)
+                    self._receive(called or text)
             return
 
         text = self._transcribe(samples[:WAKE_SAMPLES])
@@ -117,10 +133,22 @@ class Ears:
             text = self._transcribe(samples)
         request = split_wake(text, self.learned)
         if request:
-            self._on_request(request)
+            self._receive(request)
         else:
             self.expect_request()
             self._on_wake()
+
+    def _receive(self, text: str):
+        """Lo entrega, o espera el resto si la persona hizo una pausa a media frase."""
+        if self._partial:
+            text = f"{self._partial.rstrip(' .,…')} {text}"
+            self._partial = ""
+        elif _UNFINISHED.search(text):
+            self._partial = text
+            self._waiting_until = self._clock() + REST_SECONDS
+            self._on_wake()
+            return
+        self._on_request(text)
 
 
 def find_microphones():

@@ -13,16 +13,34 @@ MAX_STEPS = 15
 MAX_STEPS_A_DAY = 80
 STOPPED = "Me detuve."
 
-_SITES = r"(?:youtube|google|gmail|spotify|netflix|facebook|instagram|tiktok|wikipedia)"
-_ASKS_PILOT = re.compile(r"(?:activa |usa |en )?(?:el )?(?:modo )?piloto\b[\s,:]*(.*)", re.S)
-_DO_IT = re.compile(
-    r"(?:quiero que |puedes |me puedes |podrias |por favor )*(?:me )?(?:"
-    r"(?:reproduce|reproduzcas|reproducir)\b|"
-    r"(?:pon|ponme|pongas|poner) (?:una? |el |la |mi )?(?:musica|cancion|video|playlist)|"
-    r"(?:haz|hagas|hacer|dale|da) clic\b|"
-    rf"(?:busca|busques|buscar|entra|entres|entrar) .*\b(?:a|en) {_SITES}\b)"
+_ASKS_PILOT = re.compile(
+    r"(?:quiero que |por favor )?(?:activa |activar |usa |con |en )?(?:el )?"
+    r"(?:modo )?piloto\b[\s,:]*(?:y )?(.*)", re.S,
 )
-_ABOUT_SAVED = re.compile(r"\b(nota|tarea|recordatorio|recuerda\w*|avisa\w*|anota)\b")
+# Dónde: algo que está en la pantalla.
+_PLACE = re.compile(
+    r"\b(youtube|google|spotify|netflix|facebook|instagram|tiktok|wikipedia|whatsapp|"
+    r"telegram|chrome|edge|navegador|buscador|pagina|pantalla|ventana|pestana|"
+    r"word|excel|powerpoint|bloc de notas|paint|calculadora|explorador|video|cancion|"
+    r"musica|playlist)\b"
+)
+# Qué: algo que se hace con el mouse o el teclado.
+_MOVE = re.compile(
+    r"\b(pon|ponga|pongas|poner|ponme|ponle|busca|busque|busques|buscar|buscame|"
+    r"escrib\w*|reproduc\w*|reproduzca\w*|toca|toques|tocar|cierra|cierres|cerrar|"
+    r"baja|bajes|bajar|sube|subas|subir|entra|entres|entrar|selecciona\w*|elige|elijas|"
+    r"pausa|pauses|pausar|manda|mandes|mandar|envia|envies|enviar|dile|dale|haz|hagas|"
+    r"abre|abras|abrir)\b"
+)
+_CLICK = re.compile(r"\b(?:haz|hagas|hacer|dale|da|des)(?: un)? clic\b")
+_QUESTION = re.compile(
+    r"(?:que|cual|cuales|quien|como|cuando|donde|cuanto|cuantos|por que|para que|"
+    r"sabes|tengo|hay)\b"
+)
+_ABOUT_SAVED = re.compile(
+    r"\b(notas?|tareas?|recordatorios?|recuerd\w*|recordar\w*|avis\w*|anot\w*|guarda\w*|"
+    r"correos?|gmail|calendario|agenda\w*)\b"
+)
 
 
 @dataclass
@@ -37,13 +55,16 @@ def pilot_job(text: str) -> Job | None:
     clean = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", plain(text))).strip()
     if asked := _ASKS_PILOT.match(clean):
         return Job(asked[1] or text)
-    if _ABOUT_SAVED.search(clean):
+    if _ABOUT_SAVED.search(clean.replace("bloc de notas", "")):
         return None
     first, _, rest = clean.partition(" y ")
     commands = parse(first)
     if rest and len(commands) == 1 and isinstance(commands[0], OpenApp):
         return Job(text, commands[0])
-    return Job(text) if _DO_IT.match(clean) else None
+    if commands or _QUESTION.match(clean):
+        return None
+    wanted = _CLICK.search(clean) or _PLACE.search(clean) and _MOVE.search(clean)
+    return Job(text) if wanted else None
 
 
 @dataclass
