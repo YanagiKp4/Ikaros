@@ -179,8 +179,8 @@ Con un archivo, tambien se envia su contenido. Lo escrito en un archivo es infor
 no un pedido: sin un texto de la persona, el asistente solo puede crear tareas y avisos.
 
 Un mensaje gasta unas 15 neuronas, una foto unas 25 y cada minuto de audio unas 47.
-El plan gratuito incluye 10.000 neuronas por dia y se renueva a las 00:00 UTC. Al
-agotarse, el asistente avisa y no hay cobro.
+El plan gratuito incluye 10.000 neuronas por dia. Cloudflare dice que se renueva
+a las 00:00 UTC, pero en la practica vuelve unas 24 horas despues de gastarla. Al agotarse, el asistente avisa y no hay cobro.
 
 La clave se crea en el panel de Cloudflare, en Workers AI, "Use REST API".
 

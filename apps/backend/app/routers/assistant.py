@@ -70,7 +70,7 @@ def _ask_ai[Answer](ask: Callable[[], Answer]) -> Answer:
     except AiQuotaExceeded as error:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Se agotó el uso gratuito del asistente por hoy",
+            detail="Se agotó el uso gratuito del asistente",
         ) from error
     except AiError as error:
         raise HTTPException(

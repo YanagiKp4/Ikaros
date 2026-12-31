@@ -18,7 +18,7 @@ const examples = [
 export function sendError(cause: unknown): string {
   if (cause instanceof ApiError) {
     if (cause.status === 429) {
-      return "Se acabó el uso gratuito del asistente por hoy. Vuelve a las 7 p. m. de Lima.";
+      return "Se acabó el uso gratuito del asistente. Se recupera unas 24 horas después de gastarlo.";
     }
     if (cause.status === 503) {
       return "El asistente todavía no está activado en el servidor.";
