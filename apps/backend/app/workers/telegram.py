@@ -287,8 +287,8 @@ class TelegramInbox:
             reply = "El asistente todavía no está activado."
         except AiQuotaExceeded:
             reply = (
-                "Se acabó el uso gratuito del asistente por hoy. Vuelve a las "
-                "7 p. m. de Lima. Tus recordatorios siguen llegando."
+                "Se acabó el uso gratuito del asistente. Se recupera unas 24 horas "
+                "después de gastarlo. Tus recordatorios siguen llegando."
             )
         except AiError:
             logger.warning("The assistant did not answer", exc_info=True)

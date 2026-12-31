@@ -1,6 +1,6 @@
 """Guarda lo que Ikaros entiende de cada archivo, una sola vez."""
 import logging
-from datetime import datetime, time, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -27,13 +27,9 @@ logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 3
 # Más de lo que tarda la lectura más larga, para que nadie la repita a la vez.
 RETRY_DELAY = timedelta(minutes=10)
-
-
-def _quota_reset(now: datetime) -> datetime:
-    """La cuota gratuita se renueva a las 00:00 UTC."""
-    return datetime.combine(
-        now.date() + timedelta(days=1), time(0, 5), timezone.utc
-    )
+# Cloudflare devuelve cada parte de la cuota unas 24 horas después de gastarla, no a
+# las 00:00 UTC como dice su página. Preguntar de nuevo no gasta.
+QUOTA_DELAY = timedelta(hours=1)
 
 
 def _update(client: Client, file_id: str, **values):
@@ -115,7 +111,7 @@ def understand_file(
         _update(
             client, file["id"],
             attempts=attempts,
-            read_after=_quota_reset(datetime.now(timezone.utc)).isoformat(),
+            read_after=(datetime.now(timezone.utc) + QUOTA_DELAY).isoformat(),
         )
         raise
 

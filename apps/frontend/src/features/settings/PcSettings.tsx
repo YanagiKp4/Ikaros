@@ -22,7 +22,8 @@ export default function PcSettings() {
         <h2 id="pc-title">Ikaros en tu PC</h2>
         <p className="muted">
           Un programa para Windows que atiende cuando dices “Ikaros”. Abre programas,
-          cambia el volumen y busca archivos.
+          cambia el volumen y busca archivos. Con el modo piloto también mueve el mouse y
+          escribe por ti: pídele “abre YouTube y pon música”.
         </p>
       </div>
       <div className="settings-body">

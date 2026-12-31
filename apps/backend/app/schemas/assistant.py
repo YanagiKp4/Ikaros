@@ -32,6 +32,34 @@ class AssistantRequest(BaseModel):
     time_zone: TimeZoneName
 
 
+class PilotElement(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    number: int = Field(ge=1, le=1000)
+    kind: str = Field(max_length=20)
+    name: str = Field(max_length=100)
+    value: str = Field("", max_length=100)
+    focused: bool = False
+
+
+class PilotRequest(BaseModel):
+    """Lo que el programa de Windows ve en la ventana activa. No se guarda."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    request: str = Field(min_length=1, max_length=2000, pattern=r"\S")
+    title: str = Field(max_length=150)
+    program: str = Field(max_length=60)
+    elements: list[PilotElement] = Field(max_length=150)
+    history: list[Annotated[str, Field(max_length=200)]] = Field(max_length=20)
+
+
+class PilotStep(BaseModel):
+    action: Literal["click", "write", "press", "scroll", "open", "done"]
+    number: int | None = None
+    text: str = ""
+
+
 class VoiceResponse(BaseModel):
     text: str
 

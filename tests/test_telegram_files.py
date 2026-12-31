@@ -1,5 +1,6 @@
 import io
 import json
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
@@ -295,7 +296,7 @@ def test_unknown_file_still_attends_its_text(linked, ai):
     assert linked.tables["file_texts"][0]["status"] == "unsupported"
 
 
-def test_without_quota_the_file_is_saved_and_read_another_day(linked, ai):
+def test_without_quota_the_file_is_saved_and_read_later(linked, ai):
     ai.answers.append(httpx.Response(429, json={"errors": [{"code": 3036}]}))
 
     telegram = receive(linked, ai, photo(), PHOTO)
@@ -304,4 +305,5 @@ def test_without_quota_the_file_is_saved_and_read_another_day(linked, ai):
     assert "uso gratuito" in telegram.replies[0]
     [text] = linked.tables["file_texts"]
     assert (text["status"], text["attempts"]) == ("pending", 0)
-    assert "T00:05:00+00:00" in text["read_after"]
+    wait = datetime.fromisoformat(text["read_after"]) - datetime.now(timezone.utc)
+    assert timedelta(minutes=55) < wait <= timedelta(hours=1)

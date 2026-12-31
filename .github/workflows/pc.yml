@@ -2,7 +2,7 @@ name: Programa de Windows
 
 on:
   pull_request:
-    paths: [apps/pc/**, tests/test_pc.py, .github/workflows/pc.yml]
+    paths: [apps/pc/**, tests/test_pc.py, tests/test_pilot.py, .github/workflows/pc.yml]
   push:
     branches: [main]
     paths: [apps/pc/**, .github/workflows/pc.yml]
@@ -33,7 +33,7 @@ jobs:
           require-checksums: true
 
       - run: uv sync --locked
-      - run: uv run --with pytest pytest --noconftest ../../tests/test_pc.py
+      - run: uv run --with pytest pytest --noconftest ../../tests/test_pc.py ../../tests/test_pilot.py
       - run: uv run python construir.py
 
       - name: Conversar con el programa

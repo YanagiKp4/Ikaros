@@ -1,25 +1,39 @@
 """La ventana, el icono junto al reloj y el hilo que escucha."""
+import ctypes
 import json
 import logging
+import queue
 import sys
 import threading
 import webbrowser
 from collections.abc import Callable
+from ctypes import wintypes
+from datetime import date
 from pathlib import Path
 
 import webview
 
 from . import config, models
-from .commands import parse
+from .commands import OpenApp, parse
 from .ears import Ears, find_microphones, listen
+from .pilot import MAX_STEPS_A_DAY, Job, Pilot, pilot_job
+from .rules import Action
 from .voice import Voice
-from .wake import learnable
+from .wake import learnable, plain
 from .windows import Computer
 
 logger = logging.getLogger("ikaros")
 TRAINING_TIMES = 4
 # El servidor gratuito puede tardar en despertar.
 ANSWER_SECONDS = 120
+# Sin respuesta, una pregunta del piloto cuenta como "no".
+PERMISSION_SECONDS = 120
+PILOT_OFFER = (
+    "¿Activo el modo piloto? Muevo el mouse y escribo por ti.\n"
+    "La inteligencia artificial recibe los textos de la ventana que use.\n"
+    "Pregunto antes de enviar, comprar o borrar. No uso bancos ni contraseñas.\n"
+    "Para detenerme, mueve el mouse."
+)
 START_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 START_PAGE = Path(__file__).with_name("inicio.html")
 ICON = Path(__file__).parents[1] / "ikaros.ico"
@@ -37,6 +51,9 @@ class Ikaros:
         self._quitting = False
         self._state = "idle"
         self._deadline: threading.Timer | None = None
+        self._pilot: Pilot | None = None
+        self._steps: queue.Queue = queue.Queue()
+        self._permissions: queue.Queue = queue.Queue()
         self._training: list[str] | None = None
         self._transcribe: Callable | None = None
 
@@ -188,6 +205,8 @@ class Ikaros:
         except Exception:
             logger.exception("A command for the PC failed")
             answer = "No pude hacerlo. Prueba otra vez."
+        if answer is None and not commands and (job := pilot_job(text)):
+            answer = self.fly(text, job)
         if answer is not None:
             self.tell_page("ikarosExchange", text, answer)
             self.answer(answer)
@@ -200,6 +219,106 @@ class Ikaros:
         self._deadline.start()
         if not self.tell_page("ikarosRequest", text):
             self.answered("Primero inicia sesión en la ventana de Ikaros.")
+
+    # Modo piloto
+
+    def fly(self, text: str, job: Job) -> str:
+        """Hace el trabajo en la pantalla y devuelve qué decir."""
+        self.show()
+        if not self.tell_page("ikarosExchange", text, ""):
+            return "Primero inicia sesión en la ventana de Ikaros."
+        if not self.settings.pilot:
+            if not self.ask_permission(PILOT_OFFER):
+                return "Está bien, no lo activé."
+            self.switch_pilot()
+        try:
+            from .screen import Screen
+
+            self._stand_aside()
+            self._pilot = Pilot(
+                Screen(self._make_room), self._next_step, self.ask_permission,
+                lambda name: self.computer.run([OpenApp(plain(name))]),
+                lambda step: self.tell_page("ikarosPilot", step),
+            )
+            return self._pilot.run(job)
+        except Exception:
+            logger.exception("The pilot failed")
+            return "No pude terminarlo. Quedó hasta donde se ve en la pantalla."
+        finally:
+            self._pilot = None
+            self._keep_on_top(False)
+            self.tell_page("ikarosPilot", None)
+
+    def _next_step(self, view: dict) -> Action | str:
+        today = date.today().isoformat()
+        if self.settings.pilot_day != today:
+            self.settings.pilot_day, self.settings.pilot_steps = today, 0
+        if self.settings.pilot_steps >= MAX_STEPS_A_DAY:
+            return "Por hoy ya usé el modo piloto lo máximo, para no gastar tu cuota."
+        self.settings.pilot_steps += 1
+        config.save(self.settings)
+        return self._wait_page("ikarosStep", view, self._steps, ANSWER_SECONDS) or (
+            "No tuve respuesta. Prueba otra vez."
+        )
+
+    def ask_permission(self, question: str) -> bool:
+        self.show()
+        allowed = self._wait_page(
+            "ikarosPermission", question, self._permissions, PERMISSION_SECONDS
+        )
+        self.tell_page("ikarosPermission", None)
+        return allowed is True
+
+    def _wait_page(self, function: str, value, answers: queue.Queue, seconds: float):
+        while not answers.empty():
+            # Una respuesta tardía no vale para la pregunta siguiente.
+            answers.get_nowait()
+        if not self.tell_page(function, value):
+            return None
+        for _ in range(int(seconds * 5)):
+            if self._quitting or self._pilot and self._pilot.stop.is_set():
+                return None
+            try:
+                return answers.get(timeout=0.2)
+            except queue.Empty:
+                continue
+        return None
+
+    def stop_pilot(self):
+        if self._pilot:
+            self._pilot.stop.set()
+
+    def switch_pilot(self):
+        self.settings.pilot = not self.settings.pilot
+        config.save(self.settings)
+        if not self.settings.pilot:
+            self.stop_pilot()
+        if self.icon:
+            self.icon.update_menu()
+
+    def _stand_aside(self):
+        """Pequeña y siempre a la vista, para poder detenerlo."""
+        self._keep_on_top(True)
+        self._corner = "right"
+        self._go_to_corner()
+
+    def _keep_on_top(self, on_top: bool):
+        # window.on_top de pywebview, desde otro hilo, congela el programa entero.
+        ctypes.windll.user32.SetWindowPos(
+            wintypes.HWND(self.window.native.Handle.ToInt64()),
+            wintypes.HWND(-1 if on_top else -2), 0, 0, 0, 0,
+            0x13,  # Sin moverla, cambiar su tamaño ni activarla.
+        )
+
+    def _go_to_corner(self):
+        area = webview.screens[0]
+        left = area.width - self.window.width - 16 if self._corner == "right" else 16
+        self.window.move(area.x + left, area.y + area.height - self.window.height - 64)
+
+    def _make_room(self):
+        """Se pasa al otro lado, porque tapa lo que hay que tocar."""
+        self._corner = "left" if self._corner == "right" else "right"
+        self._go_to_corner()
 
     def answered(self, text: str):
         """La respuesta del asistente. Solo vale la primera, y si se esperaba una."""
@@ -251,6 +370,7 @@ class Ikaros:
 
     def quit(self):
         self._running = False
+        self.stop_pilot()
         self._quitting = True
         if self.voice:
             self.voice.stop()
@@ -305,6 +425,22 @@ class PageApi:
         threading.Thread(
             target=self._ikaros.answered, args=(str(text or ""),), daemon=True
         ).start()
+
+    def stepped(self, step: dict | str | None):
+        """El siguiente paso del piloto, o por qué no lo hay. El programa lo revisa."""
+        if isinstance(step, dict):
+            number = step.get("number")
+            step = Action(
+                str(step.get("action")), number if isinstance(number, int) else None,
+                str(step.get("text") or ""),
+            )
+        self._ikaros._steps.put(step)
+
+    def permit(self, allowed: bool):
+        self._ikaros._permissions.put(allowed is True)
+
+    def stop_pilot(self):
+        self._ikaros.stop_pilot()
 
     def touch(self):
         """Tocar la esfera: habla sin decir "Ikaros", o lo calla."""
@@ -397,6 +533,10 @@ def start_icon(ikaros: Ikaros):
             pystray.MenuItem(
                 "Micrófono encendido", do(ikaros.switch_microphone),
                 checked=lambda _: ikaros.settings.microphone,
+            ),
+            pystray.MenuItem(
+                "Modo piloto", do(ikaros.switch_pilot),
+                checked=lambda _: ikaros.settings.pilot,
             ),
             pystray.MenuItem("Enseñarle mi voz otra vez", do(ikaros.train_again)),
             pystray.MenuItem(
