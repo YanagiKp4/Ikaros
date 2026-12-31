@@ -264,8 +264,9 @@ GOOGLE_TOOLS = [
         "words": {
             "type": "string",
             "description": (
-                "Una o dos palabras que tiene que tener el correo. Vacío si pide los "
-                "últimos o los nuevos"
+                "Palabras que puede tener el correo. Si pregunta por un tema, la "
+                'palabra y sus sinónimos: "trabajo empleo vacante entrevista". Vacío '
+                "si pide los últimos o los nuevos"
             ),
         },
         "sender": {
